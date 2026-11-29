@@ -84,6 +84,8 @@ test("native scoreboard uses the Multisport extension and fits a compact panel",
     page.on("pageerror", error => errors.push(error.message));
     await page.goto("http://localhost:4173/#Fantasy420Scoreboard");
     await expect(page.getByRole("heading", { name: "Alpha", exact: true })).toBeVisible();
+    // Layout coverage should not wait for the configured live-score delay.
+    await page.getByRole("textbox", { name: "log delay ms", exact: true }).fill("0");
     expect(fetches).toBe(1);
     await expect(page.locator("iframe")).toHaveCount(0);
     await expect(page.locator(".scoreboard-page")).toHaveCSS("scrollbar-width", "none");
@@ -161,6 +163,23 @@ test("native scoreboard uses the Multisport extension and fits a compact panel",
     await expect(page.locator(".scoreboard-team-record")).toHaveCount(0);
     await expect(page.locator(".scoreboard-matchup-icons, .scoreboard-crowns")).toHaveCount(0);
     await expect(page.locator(".scoreboard-leaderboards")).toHaveCount(0);
+    // Hidden score labels must stay inside the scrolling strip. Otherwise their
+    // absolute positions enlarge the outer screen, letting it scroll into blank space.
+    const screen = page.locator(".screen-focus").filter({ has: panel });
+    for (const width of [320, 180, 534]) {
+      await screen.evaluate((element, width) => { element.style.width = `${width}px`; }, width);
+      await expect(page.locator(".scoreboard-strip")).toBeVisible();
+      for (const fraction of [0, 0.5, 1]) {
+        await page.locator(".scoreboard-strip").evaluate((element, fraction) => {
+          element.scrollLeft = fraction * (element.scrollWidth - element.clientWidth);
+        }, fraction);
+        expect(await screen.evaluate(element => {
+          element.scrollLeft = 200;
+          return { excessWidth: element.scrollWidth - element.clientWidth, left: element.scrollLeft };
+        })).toEqual({ excessWidth: 0, left: 0 });
+      }
+    }
+    await screen.evaluate(element => { element.style.removeProperty("width"); });
     await panel.evaluate(element => {
       element.style.width = "400px";
       element.style.height = "110px";
