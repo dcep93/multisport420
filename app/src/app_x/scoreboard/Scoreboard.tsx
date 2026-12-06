@@ -42,12 +42,9 @@ function Points({ team }: { team: Team }) {
 }
 
 function TeamScore({ team, probability, risk = false, bye = false, spotlight = false, showRoster = false, pointsFor = false }: { team: Team; probability?: number | null; risk?: boolean; bye?: boolean; spotlight?: boolean; showRoster?: boolean; pointsFor?: boolean }) {
-  const underdog = !pointsFor && !risk && probability !== null && probability !== undefined && probability < .5;
-  const favorite = !pointsFor && spotlight && !risk && probability !== null && probability !== undefined && probability > .5;
-  const beansLabel = team.lossesIfLost === undefined ? "Loss streak unavailable"
-    : `${team.lossesIfLost} consecutive fantasy ${team.lossesIfLost === 1 ? "loss" : "losses"} if ${team.name} loses this week`;
-  const crownsLabel = team.winsIfWon === undefined ? "Win streak unavailable"
-    : `${team.winsIfWon} consecutive fantasy ${team.winsIfWon === 1 ? "win" : "wins"} if ${team.name} wins this week`;
+  const streak = spotlight && !pointsFor && !risk ? team.streak : undefined;
+  const outcome = streak?.type === "WIN" ? "win" : "loss";
+  const streakLabel = streak && `${team.name}: ${streak.length} consecutive fantasy ${streak.length === 1 ? outcome : outcome === "win" ? "wins" : "losses"}`;
   return <section className="scoreboard-team" aria-label={team.name}>
     <div className="scoreboard-team-heading">
       <h2 className="scoreboard-team-name" title={team.name}>{team.name}</h2>
@@ -56,10 +53,8 @@ function TeamScore({ team, probability, risk = false, bye = false, spotlight = f
       </span>}
     </div>
     <Points team={team} />
-    {underdog ? <p className="scoreboard-probability scoreboard-beans" aria-label={beansLabel} title={beansLabel}>
-      <span aria-hidden="true">{team.lossesIfLost === undefined ? "—" : "🫘".repeat(team.lossesIfLost)}</span>
-    </p> : favorite ? <p className="scoreboard-probability scoreboard-crowns" aria-label={crownsLabel} title={crownsLabel}>
-      <span aria-hidden="true">{team.winsIfWon === undefined ? "—" : "👑".repeat(team.winsIfWon)}</span>
+    {streak ? <p className={`scoreboard-probability ${streak.type === "WIN" ? "scoreboard-crowns" : "scoreboard-beans"}`} aria-label={streakLabel} title={streakLabel}>
+      <span aria-hidden="true">{(streak.type === "WIN" ? "👑" : "🫘").repeat(streak.length)}</span>
     </p> : probability !== undefined && (!spotlight || risk) && <p className={risk ? "scoreboard-probability scoreboard-risk" : "scoreboard-probability scoreboard-win"}>
       {probability === null ? "—" : percent(probability)}<span className="scoreboard-probability-label"> {risk ? "elimination" : "win"}</span>
     </p>}

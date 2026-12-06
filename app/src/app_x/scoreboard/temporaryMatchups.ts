@@ -30,7 +30,7 @@ export function temporaryMatchups(snapshot: Snapshot): DisplayMatchup[] | null {
     return { ...team,
       score: baseline == null || team.score === null ? null : baseline + team.score,
       projected: baseline == null || team.projected === null ? null : baseline + team.projected,
-      lossesIfLost: undefined, winsIfWon: undefined,
+      streak: undefined,
     };
   };
   const pointsForTeams = [cumulative(10), cumulative(9)];

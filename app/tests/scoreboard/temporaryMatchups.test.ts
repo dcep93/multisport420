@@ -70,6 +70,7 @@ describe("temporary three-bubble selector", () => {
 
   it("adds the prior baseline to live/projected totals while keeping only remaining-week uncertainty", () => {
     const snapshot = parseScoreboard(league(), 2026, 0);
+    snapshot.matchups.flat().forEach(team => { team.streak = { type: "WIN", length: 2 }; });
     const result = temporaryMatchups(snapshot)![2];
     expect(result.teams.map(team => [team.priorPointsFor, team.score, team.projected])).toEqual([[200, 210, 230], [180, 189, 209]]);
     expect(result.probability).toBe(headToHeadProbability({ score: 210, projected: 230 }, { score: 189, projected: 209 }));
@@ -77,7 +78,7 @@ describe("temporary three-bubble selector", () => {
     snapshot.matchups.flat().forEach(team => { team.priorPointsFor! += 1000; });
     expect(temporaryMatchups(snapshot)![2].probability).toBe(result.probability);
     expect(result.pointsFor).toBe(true);
-    expect(result.teams.every(team => team.lossesIfLost === undefined && team.winsIfWon === undefined)).toBe(true);
+    expect(result.teams.every(team => team.streak === undefined)).toBe(true);
   });
 
   it("keeps two weekly slots if the selected teams play each other", () => {

@@ -1,10 +1,10 @@
 import { guillotineSigma, headToHeadProbability, probNormalMinAll } from "./probability";
 import { optimizeProjectedLineup, type ProjectedLineup } from "./lineup";
 import { playerDetails, type Leaders, type RosterPlayer } from "./players";
-import { lossesIfThisWeekLost, winsIfThisWeekWon } from "./lossStreak";
+import { currentStreak, type Streak } from "./lossStreak";
 import { TEMPORARY_LEAGUE_ID, TEMPORARY_TEAM_NAMES } from "./temporaryLeague";
 
-export type Team = { id: number; name: string; logo?: string; score: number | null; projected: number | null; priorPointsFor?: number | null; record?: { wins: number; losses: number }; projectedLineup?: ProjectedLineup; players?: RosterPlayer[]; lossesIfLost?: number; winsIfWon?: number };
+export type Team = { id: number; name: string; logo?: string; score: number | null; projected: number | null; priorPointsFor?: number | null; record?: { wins: number; losses: number }; projectedLineup?: ProjectedLineup; players?: RosterPlayer[]; streak?: Streak };
 export type ScoredTeam = Team & { score: number; projected: number };
 export type Snapshot = { leagueId: string; leagueName: string; year: number; week: number; matchups: Team[][]; knockout: boolean; fetchedAt: number; teamNames?: Record<number, string>; leaders?: Leaders; detailsWarning?: string };
 export type Mode = "head-to-head" | "guillotine";
@@ -70,8 +70,7 @@ export function parseScoreboard(data: any, year: number, fetchedAt: number): Sna
       .map((team: any) => {
         const projectedLineup = optimizeProjectedLineup(data, team, year);
         const players = details.roster(team, projectedLineup);
-        const lossesIfLost = knockout ? undefined : lossesIfThisWeekLost(data, team.teamId, period);
-        const winsIfWon = knockout ? undefined : winsIfThisWeekWon(data, team.teamId, period);
+        const streak = knockout ? undefined : currentStreak(data, team.teamId, period);
         const logo = logos.get(team.teamId);
         const record = records.get(team.teamId);
         return { id: team.teamId, name: names.get(team.teamId) || fallbackName(team.teamId),
@@ -81,8 +80,7 @@ export function parseScoreboard(data: any, year: number, fetchedAt: number): Sna
           ...(record ? { record } : {}),
           ...(logo ? { logo } : {}),
           ...(projectedLineup ? { projectedLineup } : {}), ...(players ? { players } : {}),
-          ...(lossesIfLost === undefined ? {} : { lossesIfLost }),
-          ...(winsIfWon === undefined ? {} : { winsIfWon }) };
+          ...(streak ? { streak } : {}) };
       }))
     .filter((teams: Team[]) => teams.length > 0);
   return { leagueId: String(data.id), leagueName: data.settings?.name || `League ${data.id}`,

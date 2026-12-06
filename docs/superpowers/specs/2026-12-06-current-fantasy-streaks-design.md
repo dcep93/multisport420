@@ -25,3 +25,11 @@ push task-owned changes on main, preserving the unrelated screenshot change.
 
 Self-review: streak meaning, finalization, missing data, display scope, labels,
 and verification are explicit. No unresolved design choices remain.
+
+## Verification
+
+All 177 scoreboard tests passed, including winning underdogs, losing favorites,
+equal/missing probabilities, finalized results and missing-history handling.
+Production build passed. Both the native-extension browser test and the
+temporary three-bubble compact/spotlight browser test passed. Specification
+and code-quality reviews passed; staged diff checks are clean.

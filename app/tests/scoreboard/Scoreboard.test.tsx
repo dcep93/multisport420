@@ -129,7 +129,7 @@ it("fetches once in StrictMode and switches modes without fetching", async () =>
   expect(send).toHaveBeenCalledTimes(1);
   expect(screen.getByText(/THUNDERDOME/)).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText("Mode"), { target: { value: "head-to-head" } });
-  expect(screen.getByLabelText("1 consecutive fantasy win if Alpha wins this week")).toHaveTextContent("👑");
+  expect(screen.queryByLabelText(/consecutive fantasy/)).not.toBeInTheDocument();
   expect(send).toHaveBeenCalledTimes(1);
   const refreshed = response();
   refreshed.data.schedule[0].home.totalPointsLive = 82;
@@ -184,9 +184,8 @@ it("keeps matchup statistics together, with controls after the strip", async () 
   expect(screen.queryByText("Alpha +5.00")).not.toBeInTheDocument();
   expect(screen.getAllByTitle("Projected final")).toHaveLength(2);
   expect(screen.getByText("(120.00)")).toBeInTheDocument();
-  expect(screen.getByLabelText("1 consecutive fantasy win if Alpha wins this week")).toHaveTextContent("👑");
+  expect(screen.queryByLabelText(/consecutive fantasy/)).not.toBeInTheDocument();
   expect(screen.queryByText("31.93%")).not.toBeInTheDocument();
-  expect(screen.getByLabelText("1 consecutive fantasy loss if Bravo loses this week")).toHaveTextContent("🫘");
   expect(screen.queryByText(/Fetches:/)).not.toBeInTheDocument();
   const strip = screen.getByRole("region", { name: "Scoreboard matchups" });
   const footer = screen.getByRole("contentinfo");
@@ -216,19 +215,31 @@ it("preserves zero scores, missing projections, and byes", async () => {
   expect(screen.getByRole("heading", { name: "Charlie" }).closest("article")!.querySelectorAll(".scoreboard-team")).toHaveLength(1);
 });
 
-it("shows hypothetical winning and losing streaks in expanded matchups", async () => {
+it.each(["favorite", "underdog", "equal", "missing"])("shows actual streaks independently of %s projections", async projection => {
   window.history.replaceState({}, "", "/scoreboard?mode=head-to-head");
   const result: any = response();
   result.data.scoringPeriodId = 4;
-  result.data.schedule[0].matchupPeriodId = 4;
-  result.data.schedule.push(...[1, 2, 3].map(week => ({ matchupPeriodId: week, winner: week === 1 ? "AWAY" : "HOME",
+  const current = result.data.schedule[0];
+  current.matchupPeriodId = 4;
+  current.winner = "UNDECIDED";
+  if (projection === "underdog") current.home.totalProjectedPointsLive = 100;
+  if (projection === "equal") current.home.totalProjectedPointsLive = 110;
+  if (projection === "missing") delete current.home.totalProjectedPointsLive;
+  result.data.schedule.push(...[1, 2, 3].map(week => ({ matchupPeriodId: week, winner: week === 1 ? "HOME" : "AWAY",
     home: { teamId: 1 }, away: { teamId: 2 } })));
   send.mockResolvedValue(result);
-  render(<Scoreboard />);
-  expect(await screen.findByLabelText("3 consecutive fantasy losses if Bravo loses this week")).toHaveTextContent("🫘🫘🫘");
-  expect(screen.getByLabelText("3 consecutive fantasy wins if Alpha wins this week")).toHaveTextContent("👑👑👑");
-  expect(screen.getByLabelText("Alpha win probability").textContent).toBe("68.07%");
-  expect(screen.queryByText("31.93%")).not.toBeInTheDocument();
+  const view = render(<Scoreboard />);
+  const beans = await screen.findByLabelText("Alpha: 2 consecutive fantasy losses");
+  expect(beans).toHaveTextContent("🫘🫘");
+  expect(beans).toHaveAttribute("title", "Alpha: 2 consecutive fantasy losses");
+  expect(screen.getByLabelText("Bravo: 2 consecutive fantasy wins")).toHaveTextContent("👑👑");
+  expect(screen.queryByLabelText(/if .* this week/)).not.toBeInTheDocument();
+  expect(screen.getByLabelText(/win probability/)).toHaveTextContent(projection === "missing" ? "—" : projection === "equal" ? "50.00%" : /%/);
+  view.rerender(<Scoreboard spotlight={false} />);
+  expect(screen.queryByLabelText(/consecutive fantasy/)).not.toBeInTheDocument();
+  view.rerender(<Scoreboard spotlight />);
+  fireEvent.change(screen.getByLabelText("Mode"), { target: { value: "guillotine" } });
+  expect(screen.queryByLabelText(/consecutive fantasy/)).not.toBeInTheDocument();
 });
 
 it("uses exactly five compact matchup rows and switches to paired spotlight without refetching", async () => {
@@ -353,7 +364,7 @@ const temporaryResponse = () => ({ ...response(), data: {
       player: { id, fullName: `Player ${id}`, defaultPositionId: 1, stats: [] } } }] },
   })),
   schedule: [1, 2].flatMap(period => [[1, 9], [7, 3], [4, 2], [10, 11]].map(([home, away]) => ({
-    matchupPeriodId: period,
+    matchupPeriodId: period, winner: period === 1 ? "HOME" : "UNDECIDED",
     home: { teamId: home, totalPoints: home * 10, totalPointsLive: home, totalProjectedPointsLive: home + 20 },
     away: { teamId: away, totalPoints: away * 10, totalPointsLive: away, totalProjectedPointsLive: away + 20 },
   }))),
@@ -378,6 +389,7 @@ it.each([false, true])("replaces the strip with exactly three percentage bubbles
   expect(within(cards[2]).getByText("110.00")).toBeInTheDocument();
   expect(within(cards[2]).getByText("(130.00)")).toBeInTheDocument();
   if (spotlight) {
+    expect(cards[0].querySelectorAll(".scoreboard-beans, .scoreboard-crowns")).toHaveLength(2);
     for (const card of cards) {
       const roster = within(card).getByRole("table");
       expect(within(roster).getAllByText(/^Player \d+$/)).toHaveLength(2);

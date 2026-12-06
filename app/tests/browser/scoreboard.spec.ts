@@ -98,7 +98,7 @@ test("native scoreboard uses the Multisport extension and fits a compact panel",
     await expect(page.getByRole("img", { name: "Alpha icon" })).toHaveAttribute("src", /^data:image\/jpeg;base64,/);
     await expect(page.getByRole("img", { name: "Charlie icon" })).toHaveText("C");
     await expect(page.getByRole("img", { name: "Delta icon" })).toHaveText("D");
-    await expect(page.getByLabel("1 consecutive fantasy win if Alpha wins this week")).toHaveText("👑");
+    await expect(page.locator(".scoreboard-crowns")).toHaveCount(0);
     await expect(page.locator('.scoreboard-team[aria-label="Alpha"] .scoreboard-team-record')).toHaveText("0–5");
     expect(await page.locator(".scoreboard-team-heading").evaluateAll(headings => headings.every(heading => {
       const name = heading.querySelector("h2")!.getBoundingClientRect();
@@ -114,7 +114,7 @@ test("native scoreboard uses the Multisport extension and fits a compact panel",
     await expect(roster.getByRole("row", { name: /Drake London/ }).locator(".scoreboard-player-playing")).toHaveCount(4);
     await expect(roster.getByRole("row", { name: /George Kittle/ }).locator(".scoreboard-player-red-zone")).toHaveCount(4);
     await expect(roster.getByRole("row", { name: /Jahmyr Gibbs/ }).locator('.scoreboard-player-playing, .scoreboard-player-possession, .scoreboard-player-red-zone')).toHaveCount(0);
-    await expect(page.getByLabel("1 consecutive fantasy loss if Bravo loses this week")).toHaveText("🫘");
+    await expect(page.locator(".scoreboard-beans")).toHaveCount(0);
     await expect(page.getByRole("complementary", { name: "Weekly player leaders" })).toBeVisible();
     await expect(page.getByRole("region", { name: "Unowned · All positions" }).locator("li")).toHaveCount(5);
     await expect(page.getByRole("region", { name: "QB", exact: true }).locator("li")).toHaveCount(5);
