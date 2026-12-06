@@ -5,6 +5,7 @@ import Autoscroller from "./Autoscroller";
 import { Leaderboards, MatchupRoster, Roster } from "./PlayerDetails";
 import { useLiveScoreboard } from "./useLiveScoreboard";
 import { useDelayedScoreboard } from "./useDelayedScoreboard";
+import { temporaryMatchups, type DisplayMatchup } from "./temporaryMatchups";
 import "./scoreboard.css";
 
 const points = (value: number | null) => value === null ? "—" : value.toFixed(2);
@@ -19,13 +20,14 @@ function TeamIcon({ team }: { team: Team }) {
     </span>;
 }
 
-function MatchupIcons({ teams, probability }: { teams: Team[]; probability: number | null }) {
+function MatchupIcons({ teams, probability, pointsFor = false }: { teams: Team[]; probability: number | null; pointsFor?: boolean }) {
   return <div className="scoreboard-matchup-icons">
     <TeamIcon team={teams[0]} />
     <span className="scoreboard-versus" aria-hidden="true">vs</span>
     <TeamIcon team={teams[1]} />
-    <p className="scoreboard-matchup-probability scoreboard-win" aria-label={`${teams[0].name} win probability`}>
+    <p className="scoreboard-matchup-probability scoreboard-win" aria-label={`${teams[0].name} ${pointsFor ? "Points For" : "win"} probability`}>
       {probability === null ? "—" : percent(probability)}
+      {pointsFor && <span className="scoreboard-points-for-label">Points For</span>}
     </p>
   </div>;
 }
@@ -39,9 +41,9 @@ function Points({ team }: { team: Team }) {
     </p>;
 }
 
-function TeamScore({ team, probability, risk = false, bye = false, spotlight = false, showRoster = false }: { team: Team; probability?: number | null; risk?: boolean; bye?: boolean; spotlight?: boolean; showRoster?: boolean }) {
-  const underdog = !risk && probability !== null && probability !== undefined && probability < .5;
-  const favorite = spotlight && !risk && probability !== null && probability !== undefined && probability > .5;
+function TeamScore({ team, probability, risk = false, bye = false, spotlight = false, showRoster = false, pointsFor = false }: { team: Team; probability?: number | null; risk?: boolean; bye?: boolean; spotlight?: boolean; showRoster?: boolean; pointsFor?: boolean }) {
+  const underdog = !pointsFor && !risk && probability !== null && probability !== undefined && probability < .5;
+  const favorite = !pointsFor && spotlight && !risk && probability !== null && probability !== undefined && probability > .5;
   const beansLabel = team.lossesIfLost === undefined ? "Loss streak unavailable"
     : `${team.lossesIfLost} consecutive fantasy ${team.lossesIfLost === 1 ? "loss" : "losses"} if ${team.name} loses this week`;
   const crownsLabel = team.winsIfWon === undefined ? "Win streak unavailable"
@@ -66,12 +68,12 @@ function TeamScore({ team, probability, risk = false, bye = false, spotlight = f
   </section>;
 }
 
-function CompactMatchup({ teams, probability }: { teams: Team[]; probability: number | null }) {
+function CompactMatchup({ teams, probability, pointsFor = false }: { teams: Team[]; probability: number | null; pointsFor?: boolean }) {
   return <div className="scoreboard-compact-matchup">
     <h2 className="scoreboard-team-name" title={teams[0].name}>{teams[0].name}</h2>
     <Points team={teams[0]} />
-    <p className="scoreboard-probability scoreboard-win" aria-label={`${teams[0].name} win probability`}>
-      {probability === null ? "—" : percent(probability)}<span className="scoreboard-probability-label"> win</span>
+    <p className="scoreboard-probability scoreboard-win" aria-label={`${teams[0].name} ${pointsFor ? "Points For" : "win"} probability`}>
+      {probability === null ? "—" : percent(probability)}<span className="scoreboard-probability-label"> {pointsFor ? "Points For" : "win"}</span>
     </p>
     <Points team={teams[1]} />
     <h2 className="scoreboard-team-name" title={teams[1].name}>{teams[1].name}</h2>
@@ -100,8 +102,9 @@ export default function Scoreboard({ delayMs = 0, spotlight = true, onRefreshRea
     return mode === "head-to-head" || mode === "guillotine" ? mode : null;
   });
   const [scrollPaused, setScrollPaused] = useState(false);
-  const mode = selectedMode ?? (state.snapshot?.knockout || state.snapshot?.leagueId === "367176096" ? "guillotine" : "head-to-head");
-  const matchups = useMemo(() => snapshot ? headToHead(snapshot) : [], [snapshot]);
+  const temporary = useMemo(() => snapshot ? temporaryMatchups(snapshot) : null, [snapshot]);
+  const mode = temporary ? "head-to-head" : selectedMode ?? (state.snapshot?.knockout || state.snapshot?.leagueId === "367176096" ? "guillotine" : "head-to-head");
+  const matchups: DisplayMatchup[] = useMemo(() => temporary ?? (snapshot ? headToHead(snapshot) : []), [snapshot, temporary]);
   const elimination = useMemo(() => snapshot && mode === "guillotine" ? guillotine(snapshot) : null, [snapshot, mode]);
 
   const lastRefreshRequest = useRef(refreshRequestId);
@@ -121,16 +124,16 @@ export default function Scoreboard({ delayMs = 0, spotlight = true, onRefreshRea
   return <main className={`scoreboard-page ${spotlight ? "scoreboard-spotlight" : "scoreboard-compact"}`}>
     {snapshot && state.extensionAvailable && <div className="scoreboard-workspace">
       <Autoscroller paused={scrollPaused} resetKey={mode}>
-        {mode === "head-to-head" ? matchups.map(({ teams, probability, key }) =>
-          <article className={`scoreboard-card${spotlight && teams.length === 2 ? " scoreboard-paired" : ""}`} key={key} aria-label={teams.map(team => team.name).join(" versus ")}>
-            {!spotlight && teams.length === 2 ? <CompactMatchup teams={teams} probability={probability} /> : <div className={`scoreboard-teams${teams.length === 1 ? " scoreboard-single" : ""}`}>
+        {mode === "head-to-head" ? matchups.map(({ teams, probability, key, pointsFor, unavailable }) =>
+          <article className={`scoreboard-card${spotlight && teams.length === 2 ? " scoreboard-paired" : ""}`} key={key} aria-label={`${teams.map(team => team.name).join(" versus ")}${pointsFor ? " · Points For" : ""}${unavailable ? " · unavailable" : ""}`}>
+            {!spotlight && teams.length === 2 ? <CompactMatchup teams={teams} probability={probability} pointsFor={pointsFor} /> : <div className={`scoreboard-teams${teams.length === 1 ? " scoreboard-single" : ""}`}>
               {teams.map((team, i) => <Fragment key={team.id}><TeamScore team={team} bye={teams.length === 1}
-                spotlight={spotlight} showRoster={spotlight && teams.length === 1}
+                spotlight={spotlight} showRoster={spotlight && teams.length === 1} pointsFor={pointsFor}
                 probability={teams.length === 1 ? undefined : probability === null ? null : i === 0 ? probability : 1 - probability} />
-                {spotlight && teams.length === 2 && i === 0 && <MatchupIcons teams={teams} probability={probability} />}
+                {spotlight && teams.length === 2 && i === 0 && <MatchupIcons teams={teams} probability={probability} pointsFor={pointsFor} />}
               </Fragment>)}
             </div>}
-            {spotlight && teams.length === 2 && <MatchupRoster left={teams[0]} right={teams[1]} />}
+            {spotlight && teams.length === 2 && <MatchupRoster left={teams[0]} right={teams[1]} showPointsForBaseline={pointsFor} />}
           </article>) : elimination?.teams.map(({ team, probability }) =>
           <article className="scoreboard-card scoreboard-elimination" key={team.id} aria-label={team.name}>
             <div className="scoreboard-teams scoreboard-single"><TeamScore team={team} probability={probability} risk spotlight={spotlight} showRoster={spotlight} /></div>
@@ -150,9 +153,9 @@ export default function Scoreboard({ delayMs = 0, spotlight = true, onRefreshRea
         {state.snapshot && <span>{state.snapshot.year} · Week {state.snapshot.week}</span>}
       </div>
       <div className="scoreboard-controls">
-        <label>Mode <select value={mode} onChange={event => setSelectedMode(event.target.value as Mode)}>
+        {!temporary && <label>Mode <select value={mode} onChange={event => setSelectedMode(event.target.value as Mode)}>
           <option value="head-to-head">Head to head</option><option value="guillotine">Guillotine</option>
-        </select></label>
+        </select></label>}
         <button type="button" disabled={state.loading} onClick={() => void controller.refresh()}>{state.loading ? "Fetching…" : "Refresh"}</button>
         {state.snapshot && <button type="button" aria-pressed={scrollPaused} onClick={() => setScrollPaused(paused => !paused)}>
           {scrollPaused ? "Resume scrolling" : "Pause scrolling"}

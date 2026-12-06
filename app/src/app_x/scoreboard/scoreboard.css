@@ -161,3 +161,6 @@
 .scoreboard-team-icon { display: block; flex-shrink: 0; width: clamp(64px, 8cqw, 104px); height: clamp(64px, 8cqw, 104px); object-fit: contain; border-radius: 50%; background: #30251d; }
 .scoreboard-team-initials { display: grid; place-items: center; color: #c9b49d; font-size: 26px; font-weight: 500; }
 .scoreboard-versus { color: #a58d75; font-size: 9px; letter-spacing: .1em; text-transform: uppercase; }
+.scoreboard-points-for-label { display: block; margin-top: 4px; color: var(--scoreboard-muted); font-size: 12px; letter-spacing: 0; }
+.scoreboard-points-for-baseline { color: var(--scoreboard-muted); }
+.scoreboard-matchup-roster .scoreboard-points-for-baseline th { text-align: center; white-space: normal; }

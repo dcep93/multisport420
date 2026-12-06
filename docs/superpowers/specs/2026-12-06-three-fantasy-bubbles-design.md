@@ -21,6 +21,9 @@ Reuse compact and spotlight cards, player detail, refresh, delay, and scrolling.
 Keep the requested team first so the displayed percentage has a stable meaning.
 For the third bubble label the percentage as Points For, not a weekly match win;
 do not show hypothetical win/loss streaks for this synthetic comparison.
+In spotlight all three bubbles show both managers' players. At the top of the
+Points For player section, show each manager's Points For starting total from
+previous weeks, labeled separately from this week's player scores.
 
 ## Data and probability
 
@@ -49,3 +52,15 @@ and push, preserving the existing unrelated extension/screenshot.png change.
 
 The replacement count, ID mapping, order, percentage meaning, missing-data
 behavior, and temporary league scope are explicit. No open design questions.
+
+## Verification results
+
+- All 160 scoreboard tests passed; after the reviewed missing-name fallback
+  adjustment, all 15 affected calculation/selection tests passed.
+- Production build passed after the final application change.
+- Existing native-extension browser test passed.
+- New compact/spotlight browser test passed: three cards, all percentages,
+  player lists, and the Points For starting row before player rows.
+- Authenticated ESPN data confirmed Week 1–12 starting totals of 1781.80 for
+  team 10 and 1770.36 for team 9, matching their standings Points For.
+- Specification and code-quality reviews passed.

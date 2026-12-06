@@ -2,13 +2,40 @@ import { guillotineSigma, headToHeadProbability, probNormalMinAll } from "./prob
 import { optimizeProjectedLineup, type ProjectedLineup } from "./lineup";
 import { playerDetails, type Leaders, type RosterPlayer } from "./players";
 import { lossesIfThisWeekLost, winsIfThisWeekWon } from "./lossStreak";
+import { TEMPORARY_LEAGUE_ID, TEMPORARY_TEAM_NAMES } from "./temporaryLeague";
 
-export type Team = { id: number; name: string; logo?: string; score: number | null; projected: number | null; record?: { wins: number; losses: number }; projectedLineup?: ProjectedLineup; players?: RosterPlayer[]; lossesIfLost?: number; winsIfWon?: number };
+export type Team = { id: number; name: string; logo?: string; score: number | null; projected: number | null; priorPointsFor?: number | null; record?: { wins: number; losses: number }; projectedLineup?: ProjectedLineup; players?: RosterPlayer[]; lossesIfLost?: number; winsIfWon?: number };
 export type ScoredTeam = Team & { score: number; projected: number };
-export type Snapshot = { leagueId: string; leagueName: string; year: number; week: number; matchups: Team[][]; knockout: boolean; fetchedAt: number; leaders?: Leaders; detailsWarning?: string };
+export type Snapshot = { leagueId: string; leagueName: string; year: number; week: number; matchups: Team[][]; knockout: boolean; fetchedAt: number; teamNames?: Record<number, string>; leaders?: Leaders; detailsWarning?: string };
 export type Mode = "head-to-head" | "guillotine";
 const finite = (value: unknown): number | null => typeof value === "number" && Number.isFinite(value) ? value : null;
 export const isScored = (team: Team): team is ScoredTeam => team.score !== null && team.projected !== null;
+
+/** One score per completed matchup period, excluding the live period entirely. */
+export function priorPointsFor(schedule: any[], teamId: number, currentPeriod: number): number | null {
+  if (!Number.isInteger(currentPeriod) || currentPeriod < 1) return null;
+  const periods = new Map<number, Set<number>>();
+  for (const matchup of schedule) {
+    const period = matchup.matchupPeriodId;
+    if (!Number.isInteger(period) || period < 1 || period >= currentPeriod) continue;
+    for (const side of Array.isArray(matchup.teams) ? matchup.teams : [matchup.home, matchup.away]) {
+      if (side?.teamId !== teamId) continue;
+      const score = finite(side.totalPoints) ?? finite(side.totalPointsLive);
+      if (score === null) continue;
+      const scores = periods.get(period) ?? new Set<number>();
+      scores.add(score);
+      periods.set(period, scores);
+    }
+  }
+  let total = 0;
+  for (let period = 1; period < currentPeriod; period++) {
+    const scores = periods.get(period);
+    // Missing periods and conflicting duplicates cannot produce a reliable total.
+    if (scores?.size !== 1) return null;
+    total += [...scores][0];
+  }
+  return total;
+}
 
 export function parseScoreboard(data: any, year: number, fetchedAt: number): Snapshot {
   if (!data || !Array.isArray(data.teams) || !Array.isArray(data.schedule) ||
@@ -16,9 +43,15 @@ export function parseScoreboard(data: any, year: number, fetchedAt: number): Sna
     throw new Error("ESPN returned incomplete scoreboard data. Refresh your league tab and try again.");
   }
   const period = data.status?.currentMatchupPeriod ?? data.scoringPeriodId;
+  const current = data.schedule.filter((matchup: any) => matchup.matchupPeriodId === period);
+  // ESPN's native Knockout format (2026) puts all competitors in `teams`.
+  // Older Guillotine leagues used the ordinary home/away schedule.
+  const knockout = current.some((matchup: any) => Array.isArray(matchup.teams));
+  const fallbackName = (id: number) => (!knockout && String(data.id) === TEMPORARY_LEAGUE_ID
+    ? TEMPORARY_TEAM_NAMES[id] : undefined) ?? `Team ${id}`;
   const details = playerDetails(data, year);
   const names = new Map<number, string>(data.teams.map((team: any) => [team.id,
-    (team.name || [team.location, team.nickname].filter(Boolean).join(" ") || `Team ${team.id}`).replace(/Monday Night/gi, "*")]));
+    (team.name || [team.location, team.nickname].filter(Boolean).join(" ") || fallbackName(team.id)).replace(/Monday Night/gi, "*")]));
   const logos = new Map<number, string | undefined>(data.teams.map((team: any) => {
     const authenticatedLogo = data.scoreboardDetails?.teamLogos?.[team.id];
     return [team.id, typeof authenticatedLogo === "string" && /^data:image\/(png|jpeg|gif|webp|avif);base64,/.test(authenticatedLogo)
@@ -30,10 +63,6 @@ export function parseScoreboard(data: any, year: number, fetchedAt: number): Sna
       Number.isInteger(record.losses) && record.losses >= 0
       ? { wins: record.wins, losses: record.losses } : undefined];
   }));
-  const current = data.schedule.filter((matchup: any) => matchup.matchupPeriodId === period);
-  // ESPN's native Knockout format (2026) puts all competitors in `teams`.
-  // Older Guillotine leagues used the ordinary home/away schedule.
-  const knockout = current.some((matchup: any) => Array.isArray(matchup.teams));
   const matchups: Team[][] = current
     .map((matchup: any) => (Array.isArray(matchup.teams) ? matchup.teams : [matchup.home, matchup.away])
       .filter((team: any) => team && finite(team.teamId) !== null &&
@@ -45,9 +74,10 @@ export function parseScoreboard(data: any, year: number, fetchedAt: number): Sna
         const winsIfWon = knockout ? undefined : winsIfThisWeekWon(data, team.teamId, period);
         const logo = logos.get(team.teamId);
         const record = records.get(team.teamId);
-        return { id: team.teamId, name: names.get(team.teamId) || `Team ${team.teamId}`,
+        return { id: team.teamId, name: names.get(team.teamId) || fallbackName(team.teamId),
           score: finite(team.totalPointsLive),
           projected: projectedLineup ? projectedLineup.projected : finite(team.totalProjectedPointsLive),
+          priorPointsFor: priorPointsFor(data.schedule, team.teamId, period),
           ...(record ? { record } : {}),
           ...(logo ? { logo } : {}),
           ...(projectedLineup ? { projectedLineup } : {}), ...(players ? { players } : {}),
@@ -56,7 +86,7 @@ export function parseScoreboard(data: any, year: number, fetchedAt: number): Sna
       }))
     .filter((teams: Team[]) => teams.length > 0);
   return { leagueId: String(data.id), leagueName: data.settings?.name || `League ${data.id}`,
-    year, week: data.scoringPeriodId, matchups, knockout, fetchedAt,
+    year, week: data.scoringPeriodId, matchups, knockout, fetchedAt, teamNames: Object.fromEntries(names),
     ...(details.leaders ? { leaders: details.leaders } : {}), ...(details.warning ? { detailsWarning: details.warning } : {}) };
 }
 

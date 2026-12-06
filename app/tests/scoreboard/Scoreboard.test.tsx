@@ -251,10 +251,8 @@ it("uses exactly five compact matchup rows and switches to paired spotlight with
 it.each(["head-to-head", "guillotine"])("renders all roster rows and final-game scores without optimization copy in %s", async mode => {
   window.history.replaceState({}, "", `/scoreboard?mode=${mode}`);
   const data: any = response();
-  data.data.id = 203836968;
-  data.data.teams[0].id = 6;
+  // Use the other optimized league so both freely selectable modes remain covered.
   data.data.settings = { rosterSettings: { lineupSlotCounts: { 0: 1, 20: 2 } } };
-  data.data.schedule[0].home.teamId = 6;
   const entry = (id: number, name: string, slot: number, locked: boolean, score: number, projection: number) => ({
     playerId: id, lineupSlotId: slot, playerPoolEntry: { appliedStatTotal: score, lineupLocked: locked,
       player: { id, fullName: name, defaultPositionId: 1, proTeamId: id, eligibleSlots: [0, 20], stats: [
@@ -346,4 +344,65 @@ it("keeps players without a known NFL game readable without inventing a boxscore
   render(<Roster team={{ id: 1, name: "Alpha", score: 0, projected: 0, players: [player] }} />);
   expect(screen.getByText("Bye week player")).toBeVisible();
   expect(screen.queryByRole("link")).not.toBeInTheDocument();
+});
+
+const temporaryResponse = () => ({ ...response(), data: {
+  id: 203836968, scoringPeriodId: 2,
+  teams: [1, 2, 3, 4, 7, 9, 10, 11].map(id => ({ id, name: `Manager ${id}`,
+    roster: { entries: [{ playerId: id, lineupSlotId: 0, playerPoolEntry: { appliedStatTotal: id,
+      player: { id, fullName: `Player ${id}`, defaultPositionId: 1, stats: [] } } }] },
+  })),
+  schedule: [1, 2].flatMap(period => [[1, 9], [7, 3], [4, 2], [10, 11]].map(([home, away]) => ({
+    matchupPeriodId: period,
+    home: { teamId: home, totalPoints: home * 10, totalPointsLive: home, totalProjectedPointsLive: home + 20 },
+    away: { teamId: away, totalPoints: away * 10, totalPointsLive: away, totalProjectedPointsLive: away + 20 },
+  }))),
+} });
+
+it.each([false, true])("replaces the strip with exactly three percentage bubbles (spotlight=%s)", async spotlight => {
+  window.history.replaceState({}, "", "/scoreboard?mode=guillotine");
+  send.mockResolvedValue(temporaryResponse());
+  render(<Scoreboard spotlight={spotlight} />);
+  await screen.findByRole("heading", { name: "Manager 2" });
+  const cards = within(screen.getByRole("region", { name: "Scoreboard matchups" })).getAllByRole("article");
+  expect(cards.map(card => card.getAttribute("aria-label"))).toEqual([
+    "Manager 2 versus Manager 4", "Manager 7 versus Manager 3", "Manager 10 versus Manager 9 · Points For",
+  ]);
+  for (const [index, label] of ["Manager 2 win probability", "Manager 7 win probability", "Manager 10 Points For probability"].entries()) {
+    expect(within(cards[index]).getByLabelText(label)).toHaveTextContent(/\d+\.\d{2}%/);
+    expect(cards[index].textContent!.match(/\d+\.\d{2}%/g)).toHaveLength(1);
+  }
+  expect(screen.queryByLabelText("Mode")).not.toBeInTheDocument();
+  expect(within(cards[2]).getByText("Points For", { exact: true })).toBeVisible();
+  expect(cards[2].querySelectorAll(".scoreboard-beans, .scoreboard-crowns")).toHaveLength(0);
+  expect(within(cards[2]).getByText("110.00")).toBeInTheDocument();
+  expect(within(cards[2]).getByText("(130.00)")).toBeInTheDocument();
+  if (spotlight) {
+    for (const card of cards) {
+      const roster = within(card).getByRole("table");
+      expect(within(roster).getAllByText(/^Player \d+$/)).toHaveLength(2);
+    }
+    const roster = within(cards[2]).getByRole("table");
+    const baseline = within(roster).getByRole("row", { name: /Previous weeks Points For/ });
+    expect(roster.querySelector("tbody > tr")).toBe(baseline);
+    expect(within(baseline).getByLabelText("Manager 10 previous weeks Points For")).toHaveTextContent("100.00");
+    expect(within(baseline).getByLabelText("Manager 9 previous weeks Points For")).toHaveTextContent("90.00");
+    expect(screen.getAllByText("Previous weeks Points For")).toHaveLength(1);
+  } else {
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.queryByText("Previous weeks Points For")).not.toBeInTheDocument();
+  }
+});
+
+it.each([false, true])("keeps all three clearly unavailable bubbles when the requested teams are missing (spotlight=%s)", async spotlight => {
+  const result = temporaryResponse();
+  result.data.schedule = [];
+  send.mockResolvedValue(result);
+  render(<Scoreboard spotlight={spotlight} />);
+  await screen.findByRole("heading", { name: "Manager 2" });
+  expect(screen.getAllByRole("article", { name: /unavailable/ })).toHaveLength(3);
+  for (const label of ["Manager 2 win probability", "Manager 7 win probability", "Manager 10 Points For probability"]) {
+    expect(screen.getByLabelText(label)).toHaveTextContent("—");
+  }
+  expect(screen.queryByText("0.00")).not.toBeInTheDocument();
 });
