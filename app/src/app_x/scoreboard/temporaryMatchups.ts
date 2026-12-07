@@ -34,7 +34,7 @@ export function temporaryMatchups(snapshot: Snapshot): DisplayMatchup[] | null {
     };
   };
   const pointsForTeams = [cumulative(10), cumulative(9)];
-  return [weekly(2), weekly(7), {
+  return [weekly(2), {
     key: "season-points-for", teams: pointsForTeams, pointsFor: true,
     probability: probability(pointsForTeams), unavailable: !pointsForTeams.every(isScored),
   }];

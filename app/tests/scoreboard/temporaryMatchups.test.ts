@@ -38,7 +38,7 @@ describe("completed-period Points For", () => {
   });
 });
 
-describe("temporary three-bubble selector", () => {
+describe("temporary two-bubble selector", () => {
   it("uses verified names when metadata is missing, preserving genuine live names and league scope", () => {
     const data = league();
     data.teams = data.teams.filter(team => team.id !== 10);
@@ -46,7 +46,7 @@ describe("temporary three-bubble selector", () => {
     data.teams.find(team => team.id === 7)!.name = "Team 7";
     const snapshot = parseScoreboard(data, 2026, 0);
     expect(temporaryMatchups(snapshot)!.map(card => card.teams[0].name)).toEqual([
-      "Crystal Showers FC", "Team 7", "Operation Epstein's Fury",
+      "Crystal Showers FC", "Operation Epstein's Fury",
     ]);
     snapshot.matchups = [];
     expect(temporaryMatchups(snapshot)![0].teams[0].name).toBe("Crystal Showers FC");
@@ -60,7 +60,7 @@ describe("temporary three-bubble selector", () => {
   it("selects by ID, preserves live names and target-first order, and replaces the full strip", () => {
     const snapshot = parseScoreboard(league(), 2026, 0);
     const result = temporaryMatchups(snapshot)!;
-    expect(result.map(card => card.teams.map(team => team.id))).toEqual([[2, 4], [7, 3], [10, 9]]);
+    expect(result.map(card => card.teams.map(team => team.id))).toEqual([[2, 4], [10, 9]]);
     expect(result[0].teams[0].name).toBe("Renamed 2");
     expect(result[0].probability).toBe(headToHeadProbability({ score: 2, projected: 22 }, { score: 4, projected: 24 }));
     expect(result[0].probability).toBeLessThan(.5);
@@ -71,43 +71,42 @@ describe("temporary three-bubble selector", () => {
   it("adds the prior baseline to live/projected totals while keeping only remaining-week uncertainty", () => {
     const snapshot = parseScoreboard(league(), 2026, 0);
     snapshot.matchups.flat().forEach(team => { team.streak = { type: "WIN", length: 2 }; });
-    const result = temporaryMatchups(snapshot)![2];
+    const result = temporaryMatchups(snapshot)![1];
     expect(result.teams.map(team => [team.priorPointsFor, team.score, team.projected])).toEqual([[200, 210, 230], [180, 189, 209]]);
     expect(result.probability).toBe(headToHeadProbability({ score: 210, projected: 230 }, { score: 189, projected: 209 }));
     // Shifting both baselines equally leaves the uncertainty and probability unchanged.
     snapshot.matchups.flat().forEach(team => { team.priorPointsFor! += 1000; });
-    expect(temporaryMatchups(snapshot)![2].probability).toBe(result.probability);
+    expect(temporaryMatchups(snapshot)![1].probability).toBe(result.probability);
     expect(result.pointsFor).toBe(true);
     expect(result.teams.every(team => team.streak === undefined)).toBe(true);
   });
 
-  it("keeps two weekly slots if the selected teams play each other", () => {
+  it("keeps only Crystal Showers’ weekly slot when it plays Offensive Hairlines", () => {
     const snapshot = parseScoreboard(league(), 2026, 0);
     const teams = snapshot.matchups.flat();
     snapshot.matchups = [[teams.find(team => team.id === 7)!, teams.find(team => team.id === 2)!]];
     const result = temporaryMatchups(snapshot)!;
-    expect(result).toHaveLength(3);
-    expect(result.slice(0, 2).map(card => card.teams.map(team => team.id))).toEqual([[2, 7], [7, 2]]);
-    expect(result[1].probability).toBeCloseTo(1 - result[0].probability!);
-    expect(new Set(result.map(card => card.key)).size).toBe(3);
+    expect(result).toHaveLength(2);
+    expect(result.map(card => card.teams.map(team => team.id))).toEqual([[2, 7], [10, 9]]);
+    expect(new Set(result.map(card => card.key)).size).toBe(2);
   });
 
   it("retains named unavailable slots, including renamed teams absent from the current schedule", () => {
     const snapshot = parseScoreboard(league(), 2026, 0);
     snapshot.matchups = [];
     const result = temporaryMatchups(snapshot)!;
-    expect(result).toHaveLength(3);
+    expect(result).toHaveLength(2);
     expect(result.every(card => card.unavailable && card.probability === null)).toBe(true);
     expect(result[0].teams.map(team => team.name)).toEqual(["Renamed 2", "Opponent unavailable"]);
     expect(result.flatMap(card => card.teams).every(team => team.score === null && team.projected === null)).toBe(true);
     delete snapshot.teamNames;
-    expect(temporaryMatchups(snapshot)![2].teams.map(team => team.name)).toEqual(["Operation Epstein's Fury", "Sunday Night Reffing"]);
+    expect(temporaryMatchups(snapshot)![1].teams.map(team => team.name)).toEqual(["Operation Epstein's Fury", "Sunday Night Reffing"]);
   });
 
   it.each(["priorPointsFor", "score", "projected"] as const)("does not calculate Points For probability with missing %s", field => {
     const snapshot = parseScoreboard(league(), 2026, 0);
     snapshot.matchups.flat().find(team => team.id === 10)![field] = null;
-    expect(temporaryMatchups(snapshot)![2].probability).toBeNull();
+    expect(temporaryMatchups(snapshot)![1].probability).toBeNull();
   });
 
   it.each([{ a: 1, b: 0, chance: 1 }, { a: 0, b: 1, chance: 0 }, { a: 0, b: 0, chance: .5 }])("returns $chance for finished Points For totals $a versus $b", ({ a, b, chance }) => {
@@ -116,7 +115,7 @@ describe("temporary three-bubble selector", () => {
       team.score = team.projected = 0;
       team.priorPointsFor = team.id === 10 ? a : b;
     }
-    expect(temporaryMatchups(snapshot)![2].probability).toBe(chance);
+    expect(temporaryMatchups(snapshot)![1].probability).toBe(chance);
   });
 
   it("leaves other leagues and native Knockout outside the override", () => {

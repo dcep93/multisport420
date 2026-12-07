@@ -370,31 +370,31 @@ const temporaryResponse = () => ({ ...response(), data: {
   }))),
 } });
 
-it.each([false, true])("replaces the strip with exactly three percentage bubbles (spotlight=%s)", async spotlight => {
+it.each([false, true])("replaces the strip with exactly two percentage bubbles (spotlight=%s)", async spotlight => {
   window.history.replaceState({}, "", "/scoreboard?mode=guillotine");
   send.mockResolvedValue(temporaryResponse());
   render(<Scoreboard spotlight={spotlight} />);
   await screen.findByRole("heading", { name: "Manager 2" });
   const cards = within(screen.getByRole("region", { name: "Scoreboard matchups" })).getAllByRole("article");
   expect(cards.map(card => card.getAttribute("aria-label"))).toEqual([
-    "Manager 2 versus Manager 4", "Manager 7 versus Manager 3", "Manager 10 versus Manager 9 · Points For",
+    "Manager 2 versus Manager 4", "Manager 10 versus Manager 9 · Points For",
   ]);
-  for (const [index, label] of ["Manager 2 win probability", "Manager 7 win probability", "Manager 10 Points For probability"].entries()) {
+  for (const [index, label] of ["Manager 2 win probability", "Manager 10 Points For probability"].entries()) {
     expect(within(cards[index]).getByLabelText(label)).toHaveTextContent(/\d+\.\d{2}%/);
     expect(cards[index].textContent!.match(/\d+\.\d{2}%/g)).toHaveLength(1);
   }
   expect(screen.queryByLabelText("Mode")).not.toBeInTheDocument();
-  expect(within(cards[2]).getByText("Points For", { exact: true })).toBeVisible();
-  expect(cards[2].querySelectorAll(".scoreboard-beans, .scoreboard-crowns")).toHaveLength(0);
-  expect(within(cards[2]).getByText("110.00")).toBeInTheDocument();
-  expect(within(cards[2]).getByText("(130.00)")).toBeInTheDocument();
+  expect(within(cards[1]).getByText("Points For", { exact: true })).toBeVisible();
+  expect(cards[1].querySelectorAll(".scoreboard-beans, .scoreboard-crowns")).toHaveLength(0);
+  expect(within(cards[1]).getByText("110.00")).toBeInTheDocument();
+  expect(within(cards[1]).getByText("(130.00)")).toBeInTheDocument();
   if (spotlight) {
     expect(cards[0].querySelectorAll(".scoreboard-beans, .scoreboard-crowns")).toHaveLength(2);
     for (const card of cards) {
       const roster = within(card).getByRole("table");
       expect(within(roster).getAllByText(/^Player \d+$/)).toHaveLength(2);
     }
-    const roster = within(cards[2]).getByRole("table");
+    const roster = within(cards[1]).getByRole("table");
     const baseline = within(roster).getByRole("row", { name: /Previous weeks Points For/ });
     expect(roster.querySelector("tbody > tr")).toBe(baseline);
     expect(within(baseline).getByLabelText("Manager 10 previous weeks Points For")).toHaveTextContent("100.00");
@@ -406,14 +406,14 @@ it.each([false, true])("replaces the strip with exactly three percentage bubbles
   }
 });
 
-it.each([false, true])("keeps all three clearly unavailable bubbles when the requested teams are missing (spotlight=%s)", async spotlight => {
+it.each([false, true])("keeps both clearly unavailable bubbles when the requested teams are missing (spotlight=%s)", async spotlight => {
   const result = temporaryResponse();
   result.data.schedule = [];
   send.mockResolvedValue(result);
   render(<Scoreboard spotlight={spotlight} />);
   await screen.findByRole("heading", { name: "Manager 2" });
-  expect(screen.getAllByRole("article", { name: /unavailable/ })).toHaveLength(3);
-  for (const label of ["Manager 2 win probability", "Manager 7 win probability", "Manager 10 Points For probability"]) {
+  expect(screen.getAllByRole("article", { name: /unavailable/ })).toHaveLength(2);
+  for (const label of ["Manager 2 win probability", "Manager 10 Points For probability"]) {
     expect(screen.getByLabelText(label)).toHaveTextContent("—");
   }
   expect(screen.queryByText("0.00")).not.toBeInTheDocument();

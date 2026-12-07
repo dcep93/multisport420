@@ -64,3 +64,10 @@ behavior, and temporary league scope are explicit. No open design questions.
 - Authenticated ESPN data confirmed Week 1–12 starting totals of 1781.80 for
   team 10 and 1770.36 for team 9, matching their standings Points For.
 - Specification and code-quality reviews passed.
+
+## December 7 update
+
+Removed the middle Offensive Hairlines matchup at the user’s request. The
+temporary strip now contains exactly two bubbles: Crystal Showers FC’s
+current matchup, then Epstein versus Reffing season Points For. Percentages,
+spotlight rosters, and the previous-weeks starting totals remain unchanged.
