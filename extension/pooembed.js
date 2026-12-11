@@ -3,12 +3,15 @@
   const APP_MESSAGE_SOURCE = "multisport420-app";
   const SET_MUTED = "multisport420:set-muted";
   const TOGGLE_MUTE = "multisport420:toggle-mute";
+  const READY_EVENTS = ["loadedmetadata", "loadeddata", "canplay", "canplaythrough"];
+  const MAX_PLAY_ATTEMPTS = 6;
   const PLAYBACK_EVENTS = ["loadstart", "loadedmetadata", "canplay", "play", "playing"];
   const ancestorOrigins = Array.from(window.location.ancestorOrigins ?? []);
   const isDescendantOfMultisportHost = ancestorOrigins.some((origin) =>
     HOST_HOSTNAMES.has(new URL(origin).hostname),
   );
   let currentVideo = null;
+  let disposeVideo = () => {};
   let requestedMutedState = true;
 
   if (!isDescendantOfMultisportHost) {
@@ -51,31 +54,124 @@
     const video = element instanceof HTMLVideoElement ? element : null;
     if (video === currentVideo) return;
     if (currentVideo) {
-      for (const type of PLAYBACK_EVENTS) currentVideo.removeEventListener(type, applyRequestedMutedState);
+      disposeVideo();
       currentVideo.muted = true;
     }
     currentVideo = video;
-    if (video) init(video);
+    if (video) disposeVideo = init(video);
   }
 
   function init(video) {
-    currentVideo = video;
-    // Recovery can reuse the same element and reset its mute property after
-    // initialization. Reapply at playback boundaries without fighting ordinary
-    // native volume changes between restarts.
-    for (const type of PLAYBACK_EVENTS) video.addEventListener(type, applyRequestedMutedState);
-    video.autoplay = true;
-    video.playsInline = true;
-    applyRequestedMutedState();
-    const playResult = video.play();
+    let disposed = false;
+    let cycle;
+    let pending = null;
+    let retryTimer = null;
+    // The first loadstart can belong to the initial play() call. Likewise,
+    // emptied + loadstart describe one reload, not two independent attempts.
+    let awaitingLoadStart = true;
 
-    if (!playResult || typeof playResult.then !== "function") {
-      return;
+    function stopCycle() {
+      if (cycle) cycle.active = false;
+      clearTimeout(retryTimer);
+      retryTimer = null;
+      for (const type of READY_EVENTS) video.removeEventListener(type, scheduleRetry);
+      video.removeEventListener("error", onMediaError);
     }
 
-    void playResult.catch((error) => {
+    function scheduleRetry() {
+      if (disposed || !cycle.active || pending || retryTimer !== null) return;
+      if (cycle.attempts >= MAX_PLAY_ATTEMPTS) {
+        stopCycle();
+        return;
+      }
+      // A timer also covers canplay arriving before an aborted play settles.
+      const delay = Math.min(250 * 2 ** Math.max(0, cycle.attempts - 1), 2000);
+      retryTimer = setTimeout(() => {
+        retryTimer = null;
+        attemptPlay();
+      }, delay);
+    }
+
+    function settle(attempt, error) {
+      if (disposed || pending !== attempt) return;
+      pending = null;
+      if (attempt.cycle !== cycle) {
+        // load() invalidates the old result, but wait for it to settle before
+        // issuing another play request on this same element.
+        scheduleRetry();
+        return;
+      }
+      if (!cycle.active) return;
+      if (!error) {
+        stopCycle();
+        return;
+      }
       console.log("multisport:pooembed:play-error", error);
-    });
+      if (error.name === "AbortError") scheduleRetry();
+      else stopCycle(); // Includes policy rejection and unsupported media.
+    }
+
+    function attemptPlay() {
+      if (disposed || !cycle.active || pending) return;
+      const attempt = { cycle };
+      pending = attempt;
+      cycle.attempts += 1;
+      applyRequestedMutedState();
+      try {
+        const result = video.play();
+        if (result && typeof result.then === "function") {
+          void result.then(() => settle(attempt), error => settle(attempt, error));
+        } else {
+          // Older players may not return a promise; wait for playing or retry
+          // if playback has not actually started.
+          pending = null;
+          if (video.paused === false) stopCycle();
+          else scheduleRetry();
+        }
+      } catch (error) {
+        settle(attempt, error);
+      }
+    }
+
+    function startCycle() {
+      stopCycle();
+      cycle = { active: true, attempts: 0 };
+      for (const type of READY_EVENTS) video.addEventListener(type, scheduleRetry);
+      video.addEventListener("error", onMediaError);
+      attemptPlay();
+    }
+
+    function onMediaError() {
+      // Decode/format failures cannot be repaired by repeating play().
+      if (video.error?.code === 3 || video.error?.code === 4) stopCycle();
+    }
+
+    function onEmptied() {
+      awaitingLoadStart = true;
+      startCycle();
+    }
+
+    function onPlayback(event) {
+      // Preserve app audio at playback boundaries, including after success.
+      applyRequestedMutedState();
+      if (event.type === "playing") stopCycle();
+      if (event.type === "loadstart") {
+        if (!awaitingLoadStart || !cycle.active) startCycle();
+        awaitingLoadStart = false;
+      }
+    }
+
+    for (const type of PLAYBACK_EVENTS) video.addEventListener(type, onPlayback);
+    video.addEventListener("emptied", onEmptied);
+    video.autoplay = true;
+    video.playsInline = true;
+    startCycle();
+    return () => {
+      disposed = true;
+      stopCycle();
+      for (const type of PLAYBACK_EVENTS) video.removeEventListener(type, onPlayback);
+      video.removeEventListener("emptied", onEmptied);
+    };
   }
 
   function applyRequestedMutedState() {

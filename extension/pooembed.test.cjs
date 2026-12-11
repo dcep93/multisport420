@@ -13,21 +13,34 @@ function harness(options = {}) {
   let onMutation = () => {};
   const logs = [];
   const parentMessages = [];
+  const timers = new Map();
+  let timerId = 0;
+  let now = 0;
   class Video {
     constructor() {
       this.muted = options.initialMuted ?? false;
       this.playCalls = 0;
       this.listeners = new Map();
     }
-    addEventListener(type, listener) { this.listeners.set(type, listener); }
-    removeEventListener(type) { this.listeners.delete(type); }
+    addEventListener(type, listener) {
+      if (!this.listeners.has(type)) this.listeners.set(type, new Set());
+      this.listeners.get(type).add(listener);
+    }
+    removeEventListener(type, listener) {
+      this.listeners.get(type)?.delete(listener);
+      if (!this.listeners.get(type)?.size) this.listeners.delete(type);
+    }
+    emit(type) {
+      for (const listener of [...(this.listeners.get(type) ?? [])]) listener({ type });
+    }
     play() {
       this.playCalls += 1;
+      if (options.play) return options.play(this);
       return options.playError ? Promise.reject(options.playError) : Promise.resolve();
     }
     manuallyMute(muted) {
       this.muted = muted;
-      this.listeners.get("volumechange")?.();
+      this.emit("volumechange");
     }
   }
   const video = new Video();
@@ -35,6 +48,12 @@ function harness(options = {}) {
   vm.runInNewContext(controller, {
     URL,
     HTMLVideoElement: Video,
+    setTimeout(callback, delay) {
+      const id = ++timerId;
+      timers.set(id, { callback, time: now + delay });
+      return id;
+    },
+    clearTimeout(id) { timers.delete(id); },
     MutationObserver: class { constructor(callback) { onMutation = callback; } observe() {} },
     console: { log(...args) { logs.push(args); } },
     document: { querySelector(selector) { assert.equal(selector, "video"); return attachedVideo; } },
@@ -48,7 +67,19 @@ function harness(options = {}) {
     },
   });
   return {
-    video, logs, parentMessages,
+    video, logs, parentMessages, timers,
+    async advance(ms) {
+      const end = now + ms;
+      for (;;) {
+        const next = [...timers].sort((a, b) => a[1].time - b[1].time)[0];
+        if (!next || next[1].time > end) break;
+        now = next[1].time;
+        timers.delete(next[0]);
+        next[1].callback();
+        await flushPromises();
+      }
+      now = end;
+    },
     mutate: () => onMutation(),
     replaceVideo(deliverMutation = true) {
       attachedVideo = new Video();
@@ -203,7 +234,7 @@ test("replacements restore audio after initialization and release listeners when
   assert.equal(h.video.listeners.size, 0);
   assert.ok(replacement.listeners.size > 0);
   replacement.manuallyMute(true);
-  replacement.listeners.get("playing")();
+  replacement.emit("playing");
   assert.equal(replacement.muted, false);
   h.removeVideo();
   assert.equal(replacement.listeners.size, 0);
@@ -232,4 +263,172 @@ test("real DOM replacement restores spotlight audio without another command", as
     assert.equal(replacement.muted, false);
     assert.equal(original.muted, true);
   } finally { observers.forEach(observer => observer.disconnect()); dom.window.close(); }
+});
+
+
+function deferred() {
+  let resolve, reject;
+  const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
+  return { promise, resolve, reject };
+}
+function mediaError(name) { return Object.assign(new Error(name), { name }); }
+async function flushPromises() { for (let i = 0; i < 5; i++) await Promise.resolve(); }
+
+test("aborted startup retries even when readiness preceded the rejection", async () => {
+  const first = deferred();
+  const h = harness({ play: video => video.playCalls === 1 ? first.promise : Promise.resolve() });
+  h.send(SET_MUTED, false);
+  h.video.emit("loadstart");
+  h.video.emit("canplay");
+  assert.equal(h.video.playCalls, 1, "natural startup events do not duplicate pending play");
+  first.reject(mediaError("AbortError"));
+  await flushPromises();
+  await h.advance(250);
+  assert.equal(h.video.playCalls, 2);
+  assert.equal(h.video.muted, false);
+  assert.equal(h.timers.size, 0);
+  assert.equal(h.video.listeners.has("loadeddata"), false, "success releases recovery listeners");
+});
+
+test("missed readiness retries use bounded backoff and a new load gets a fresh budget", async () => {
+  const h = harness({ play: () => Promise.reject(mediaError("AbortError")) });
+  await flushPromises();
+  await h.advance(249);
+  assert.equal(h.video.playCalls, 1);
+  await h.advance(1);
+  assert.equal(h.video.playCalls, 2);
+  await h.advance(499);
+  assert.equal(h.video.playCalls, 2);
+  await h.advance(1);
+  assert.equal(h.video.playCalls, 3);
+  await h.advance(30000);
+  assert.equal(h.video.playCalls, 6);
+  assert.equal(h.timers.size, 0);
+  for (let i = 0; i < 20; i++) h.video.emit("canplay");
+  await h.advance(30000);
+  assert.equal(h.video.playCalls, 6);
+  h.video.emit("loadstart");
+  await flushPromises();
+  assert.equal(h.video.playCalls, 7);
+});
+
+test("readiness storms cannot overlap unresolved attempts", async () => {
+  const attempts = [];
+  const h = harness({ play: () => { const attempt = deferred(); attempts.push(attempt); return attempt.promise; } });
+  h.video.emit("loadstart");
+  for (let i = 0; i < 10; i++) h.video.emit("canplay");
+  await h.advance(10000);
+  assert.equal(h.video.playCalls, 1);
+  attempts[0].reject(mediaError("AbortError"));
+  await flushPromises();
+  for (let i = 0; i < 10; i++) h.video.emit("loadeddata");
+  await h.advance(250);
+  assert.equal(h.video.playCalls, 2);
+  await h.advance(10000);
+  assert.equal(h.video.playCalls, 2);
+  attempts[1].resolve();
+  await flushPromises();
+  assert.equal(h.timers.size, 0);
+});
+
+test("policy and unsupported media failures stop retries without changing app audio", async () => {
+  for (const name of ["NotAllowedError", "NotSupportedError"]) {
+    for (const synchronous of [false, true]) {
+      const h = harness({ play: () => {
+        if (synchronous) throw mediaError(name);
+        return Promise.reject(mediaError(name));
+      } });
+      h.send(SET_MUTED, false);
+      await flushPromises();
+      h.video.emit("canplay");
+      await h.advance(30000);
+      assert.equal(h.video.playCalls, 1);
+      assert.equal(h.video.muted, false);
+      assert.equal(h.timers.size, 0);
+    }
+  }
+});
+
+test("successful playback and intentional pause do not restart until a media reload", async () => {
+  const h = harness();
+  await flushPromises();
+  h.video.emit("pause");
+  h.video.emit("canplay");
+  h.video.emit("loadedmetadata");
+  await h.advance(30000);
+  assert.equal(h.video.playCalls, 1);
+  h.video.emit("emptied");
+  h.video.emit("loadstart");
+  await flushPromises();
+  assert.equal(h.video.playCalls, 2);
+  h.video.emit("pause");
+  await h.advance(30000);
+  assert.equal(h.video.playCalls, 2);
+});
+
+test("playing cancels pending retry timers while mute playback listeners remain", async () => {
+  const h = harness({ play: () => Promise.reject(mediaError("AbortError")) });
+  await flushPromises();
+  assert.equal(h.timers.size, 1);
+  h.send(SET_MUTED, false);
+  h.video.muted = true;
+  h.video.emit("playing");
+  assert.equal(h.video.muted, false);
+  assert.equal(h.timers.size, 0);
+  h.video.emit("pause");
+  await h.advance(30000);
+  assert.equal(h.video.playCalls, 1);
+});
+
+test("replacement and removal cancel timers and listeners, and stale rejection is ignored", async () => {
+  const first = deferred();
+  const h = harness({ play: video => video === h?.video ? first.promise : Promise.reject(mediaError("AbortError")), videoMissing: true });
+  h.attachVideo();
+  h.send(SET_MUTED, false);
+  const replacement = h.replaceVideo();
+  await flushPromises();
+  assert.equal(h.video.listeners.size, 0);
+  assert.equal(h.video.muted, true);
+  assert.equal(replacement.muted, false);
+  first.reject(mediaError("NotAllowedError"));
+  await flushPromises();
+  await h.advance(250);
+  assert.equal(replacement.playCalls, 2, "stale policy rejection cannot stop the replacement");
+  h.removeVideo();
+  assert.equal(replacement.listeners.size, 0);
+  assert.equal(h.timers.size, 0);
+  await h.advance(30000);
+  assert.equal(replacement.playCalls, 2);
+});
+
+test("reload invalidates stale play completion without overlapping attempts", async () => {
+  for (const rejected of [false, true]) {
+    const first = deferred();
+    const h = harness({ play: video => video.playCalls === 1 ? first.promise : Promise.resolve() });
+    h.video.emit("loadstart");
+    h.video.emit("emptied");
+    h.video.emit("loadstart");
+    h.video.emit("canplay");
+    assert.equal(h.video.playCalls, 1);
+    if (rejected) first.reject(mediaError("NotAllowedError")); else first.resolve();
+    await flushPromises();
+    await h.advance(250);
+    assert.equal(h.video.playCalls, 2, "stale completion must not finish or block the new load");
+    assert.equal(h.timers.size, 0);
+  }
+});
+
+test("same-element reload cancels the previous backoff and restores app mute state", async () => {
+  const h = harness({ play: video => video.playCalls === 1 ? Promise.reject(mediaError("AbortError")) : Promise.resolve() });
+  h.video.emit("loadstart");
+  await flushPromises();
+  assert.equal(h.timers.size, 1);
+  h.send(SET_MUTED, false);
+  h.video.muted = true;
+  h.video.emit("loadstart");
+  await flushPromises();
+  assert.equal(h.video.playCalls, 2);
+  assert.equal(h.video.muted, false);
+  await h.advance(30000);
+  assert.equal(h.video.playCalls, 2);
 });

@@ -19,6 +19,24 @@ After updating an existing unpacked installation, click **Reload** on the
 extension card and refresh the viewing page. Deploying the website does not
 update your locally installed extension. The phone remote needs no extension.
 
+## Autoplay recovery (0.3.12)
+
+Version **0.3.12** retries interrupted startup and media reloads on supported
+players inside Multisport420 or localhost. Readiness events and bounded backoff
+recover transient play interruptions: up to six attempts per load, spaced from
+250 ms to 2 seconds. Successful playback stops recovery, so manually pausing a
+playing stream does not cause the extension to restart it.
+
+Browser autoplay restrictions and unsupported media stop retries. The extension
+preserves the app's mute selection; it does not force muted playback or click
+provider overlays to bypass those restrictions. Permissions and supported hosts
+are unchanged.
+
+Update or reload the extension, then refresh Multisport420 to activate the fix.
+For an unpacked installation, use **Reload** on its `chrome://extensions` card.
+Web Store installations require a published extension update; deploying the
+website alone does not update the extension.
+
 ## Restart audio recovery (0.3.11)
 
 Version **0.3.11** restores the latest app mute state when a player reloads or
