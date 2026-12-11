@@ -171,3 +171,7 @@
 .scoreboard-compact .scoreboard-multiweek .scoreboard-team-name { font-size: clamp(9px, 10cqh, 18px); }
 .scoreboard-compact .scoreboard-multiweek .scoreboard-points { font-size: clamp(12px, 15cqh, 28px); }
 .scoreboard-compact .scoreboard-multiweek .scoreboard-probability { font-size: clamp(10px, 10cqh, 20px); }
+
+.scoreboard-projection-scope { display: inline-block; margin-left: .6em; color: var(--night-muted); font-size: 10px; font-weight: 400; line-height: 1.2; letter-spacing: normal; white-space: nowrap; }
+.scoreboard-matchup-probability .scoreboard-projection-scope { display: block; margin: 4px 0 0; }
+.scoreboard-compact .scoreboard-projection-scope { font-size: clamp(8px, 8cqh, 10px); }

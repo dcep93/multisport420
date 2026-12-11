@@ -46,11 +46,13 @@ function futureProjection(data: any, side: any, year: number, week: number): num
 }
 
 /** Live totals already include completed weeks. Add only weeks still in the future. */
-export function matchupTotals(data: any, side: any, year: number, weeks: number[], baseline: number | null) {
+export function matchupTotals(data: any, side: any, year: number, weeks: number[], baseline: number | null): { score: number | null; projected: number | null; weeklyProjected?: number | null; warnings: string[] } {
   let score = finite(side.totalPointsLive);
   let projected = baseline;
   const warnings: string[] = [];
   if (weeks.length < 2) return { score, projected, warnings };
+  // In the first week only, the live/optimized baseline has no prior-week carryover.
+  const weekly = data.scoringPeriodId === weeks[0] ? { weeklyProjected: baseline } : {};
   if (score === null) {
     const elapsed = weeks.filter(week => week <= data.scoringPeriodId);
     const scores = elapsed.map(week => finite(side.pointsByScoringPeriod?.[week]));
@@ -63,9 +65,9 @@ export function matchupTotals(data: any, side: any, year: number, weeks: number[
     const future = futureProjection(data, side, year, week);
     if (future === null) {
       projected = null;
-      warnings.push(`Week ${week} projections are missing or incomplete; full-matchup projections and win probabilities are unavailable.`);
+      warnings.push(`Week ${week} projections are missing or incomplete; full-matchup projections and full-matchup win probabilities are unavailable.`);
     } else if (projected !== null) projected = finite(projected + future);
   }
-  if (baseline === null) warnings.push("Current live projections are missing; full-matchup projections and win probabilities are unavailable.");
-  return { score, projected, warnings };
+  if (baseline === null) warnings.push("Current live projections are missing; full-matchup projections and full-matchup win probabilities are unavailable.");
+  return { score, projected, warnings, ...weekly };
 }

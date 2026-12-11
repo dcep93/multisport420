@@ -4,7 +4,7 @@ import { playerDetails, type Leaders, type RosterPlayer } from "./players";
 import { currentStreak, type Streak } from "./lossStreak";
 import { matchupPeriod, matchupTotals } from "./matchupPeriod";
 
-export type Team = { id: number; name: string; logo?: string; score: number | null; projected: number | null; record?: { wins: number; losses: number }; projectedLineup?: ProjectedLineup; players?: RosterPlayer[]; streak?: Streak };
+export type Team = { id: number; name: string; logo?: string; score: number | null; projected: number | null; weeklyProjected?: number | null; record?: { wins: number; losses: number }; projectedLineup?: ProjectedLineup; players?: RosterPlayer[]; streak?: Streak };
 export type ScoredTeam = Team & { score: number; projected: number };
 export type Snapshot = { leagueId: string; leagueName: string; year: number; week: number; matchups: Team[][]; knockout: boolean; fetchedAt: number; matchupWeeks?: number[]; matchupWarning?: string; leaders?: Leaders; detailsWarning?: string };
 export type Mode = "head-to-head" | "guillotine";
@@ -52,6 +52,7 @@ export function parseScoreboard(data: any, year: number, fetchedAt: number): Sna
         const record = records.get(team.teamId);
         return { id: team.teamId, name: names.get(team.teamId) || fallbackName(team.teamId),
           score: totals.score, projected: totals.projected,
+          ...(totals.weeklyProjected !== undefined ? { weeklyProjected: totals.weeklyProjected } : {}),
           ...(record ? { record } : {}),
           ...(logo ? { logo } : {}),
           ...(projectedLineup ? { projectedLineup } : {}), ...(players ? { players } : {}),
@@ -67,10 +68,15 @@ export function parseScoreboard(data: any, year: number, fetchedAt: number): Sna
 export function headToHead(snapshot: Snapshot) {
   if (snapshot.knockout) return [];
   return snapshot.matchups.map((matchup, index) => {
-    const teams = [...matchup].sort((a, b) => (b.projected ?? -Infinity) - (a.projected ?? -Infinity));
+    const projectionWeek = (snapshot.matchupWeeks?.length ?? 0) > 1 && snapshot.week === snapshot.matchupWeeks?.[0] &&
+      matchup.some(team => team.projected === null) && matchup.some(team => team.weeklyProjected != null)
+      ? snapshot.week : undefined;
+    // Select one scope for the entire pair; never compare a weekly total to a full total.
+    const teams = (projectionWeek === undefined ? [...matchup] : matchup.map(team => ({ ...team, projected: team.weeklyProjected ?? null })))
+      .sort((a, b) => (b.projected ?? -Infinity) - (a.projected ?? -Infinity));
     const probability = teams.length === 2 && teams.every(isScored)
       ? headToHeadProbability(teams[0] as ScoredTeam, teams[1] as ScoredTeam) : null;
-    return { teams, probability, key: index };
+    return { teams, probability, key: index, projectionWeek };
   }).sort((a, b) =>
     (a.probability === null ? Infinity : Math.abs(a.probability - 0.5)) -
     (b.probability === null ? Infinity : Math.abs(b.probability - 0.5)));

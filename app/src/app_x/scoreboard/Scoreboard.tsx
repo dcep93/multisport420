@@ -20,27 +20,35 @@ function TeamIcon({ team }: { team: Team }) {
     </span>;
 }
 
-function MatchupIcons({ teams, probability }: { teams: Team[]; probability: number | null }) {
+function ProjectionScope({ week }: { week?: number }) {
+  return week === undefined ? null : <span className="scoreboard-projection-scope" title={`Projections and win probability for Week ${week} only`}>Week {week} only</span>;
+}
+
+const probabilityLabel = (team: Team, week?: number) => `${team.name} win probability${week === undefined ? "" : ` — Week ${week} only`}`;
+
+function MatchupIcons({ teams, probability, projectionWeek }: { teams: Team[]; probability: number | null; projectionWeek?: number }) {
   return <div className="scoreboard-matchup-icons">
     <TeamIcon team={teams[0]} />
     <span className="scoreboard-versus" aria-hidden="true">vs</span>
     <TeamIcon team={teams[1]} />
-    <p className="scoreboard-matchup-probability scoreboard-win" aria-label={`${teams[0].name} win probability`}>
+    <p className="scoreboard-matchup-probability scoreboard-win" aria-label={probabilityLabel(teams[0], projectionWeek)}>
       {probability === null ? "—" : percent(probability)}
+      <ProjectionScope week={projectionWeek} />
     </p>
   </div>;
 }
 
-function Points({ team }: { team: Team }) {
+function Points({ team, projectionWeek }: { team: Team; projectionWeek?: number }) {
+  const label = `Projected final${projectionWeek === undefined ? "" : ` — Week ${projectionWeek} only`}`;
   return <p className="scoreboard-points">
       <strong><span className="scoreboard-sr-only">Score: </span>{points(team.score)}</strong>
-      <span className="scoreboard-projection" title="Projected final">
-        <span className="scoreboard-sr-only">Projected final: </span>({points(team.projected)})
+      <span className="scoreboard-projection" title={label}>
+        <span className="scoreboard-sr-only">{label}: </span>({points(team.projected)})
       </span>
     </p>;
 }
 
-function TeamScore({ team, probability, risk = false, bye = false, spotlight = false, showRoster = false }: { team: Team; probability?: number | null; risk?: boolean; bye?: boolean; spotlight?: boolean; showRoster?: boolean }) {
+function TeamScore({ team, probability, risk = false, bye = false, spotlight = false, showRoster = false, projectionWeek }: { team: Team; projectionWeek?: number; probability?: number | null; risk?: boolean; bye?: boolean; spotlight?: boolean; showRoster?: boolean }) {
   const streak = spotlight && !risk ? team.streak : undefined;
   const outcome = streak?.type === "WIN" ? "win" : "loss";
   const streakLabel = streak && `${team.name}: ${streak.length} consecutive fantasy ${streak.length === 1 ? outcome : outcome === "win" ? "wins" : "losses"}`;
@@ -51,7 +59,8 @@ function TeamScore({ team, probability, risk = false, bye = false, spotlight = f
         {team.record.wins}–{team.record.losses}
       </span>}
     </div>
-    <Points team={team} />
+    <Points team={team} projectionWeek={projectionWeek} />
+    {bye && <ProjectionScope week={projectionWeek} />}
     {streak ? <p className={`scoreboard-probability ${streak.type === "WIN" ? "scoreboard-crowns" : "scoreboard-beans"}`} aria-label={streakLabel} title={streakLabel}>
       <span aria-hidden="true">{(streak.type === "WIN" ? "👑" : "🫘").repeat(streak.length)}</span>
     </p> : probability !== undefined && (!spotlight || risk) && <p className={risk ? "scoreboard-probability scoreboard-risk" : "scoreboard-probability scoreboard-win"}>
@@ -62,14 +71,15 @@ function TeamScore({ team, probability, risk = false, bye = false, spotlight = f
   </section>;
 }
 
-function CompactMatchup({ teams, probability }: { teams: Team[]; probability: number | null }) {
+function CompactMatchup({ teams, probability, projectionWeek }: { teams: Team[]; probability: number | null; projectionWeek?: number }) {
   return <div className="scoreboard-compact-matchup">
     <h2 className="scoreboard-team-name" title={teams[0].name}>{teams[0].name}</h2>
-    <Points team={teams[0]} />
-    <p className="scoreboard-probability scoreboard-win" aria-label={`${teams[0].name} win probability`}>
+    <Points team={teams[0]} projectionWeek={projectionWeek} />
+    <p className="scoreboard-probability scoreboard-win" aria-label={probabilityLabel(teams[0], projectionWeek)}>
       {probability === null ? "—" : percent(probability)}<span className="scoreboard-probability-label"> win</span>
+      <ProjectionScope week={projectionWeek} />
     </p>
-    <Points team={teams[1]} />
+    <Points team={teams[1]} projectionWeek={projectionWeek} />
     <h2 className="scoreboard-team-name" title={teams[1].name}>{teams[1].name}</h2>
   </div>;
 }
@@ -119,14 +129,14 @@ export default function Scoreboard({ delayMs = 0, spotlight = true, onRefreshRea
   return <main className={`scoreboard-page ${spotlight ? "scoreboard-spotlight" : "scoreboard-compact"}`}>
     {snapshot && state.extensionAvailable && <div className="scoreboard-workspace">
       <Autoscroller paused={scrollPaused} resetKey={mode}>
-        {mode === "head-to-head" ? matchups.map(({ teams, probability, key }) =>
+        {mode === "head-to-head" ? matchups.map(({ teams, probability, key, projectionWeek }) =>
           <article className={`scoreboard-card${periodLabel ? " scoreboard-multiweek" : ""}${spotlight && teams.length === 2 ? " scoreboard-paired" : ""}`} key={key} aria-label={teams.map(team => team.name).join(" versus ")}>
             {periodLabel && <p className="scoreboard-matchup-period">{periodLabel}</p>}
-            {!spotlight && teams.length === 2 ? <CompactMatchup teams={teams} probability={probability} /> : <div className={`scoreboard-teams${teams.length === 1 ? " scoreboard-single" : ""}`}>
+            {!spotlight && teams.length === 2 ? <CompactMatchup teams={teams} probability={probability} projectionWeek={projectionWeek} /> : <div className={`scoreboard-teams${teams.length === 1 ? " scoreboard-single" : ""}`}>
               {teams.map((team, i) => <Fragment key={team.id}><TeamScore team={team} bye={teams.length === 1}
-                spotlight={spotlight} showRoster={spotlight && teams.length === 1}
+                spotlight={spotlight} showRoster={spotlight && teams.length === 1} projectionWeek={projectionWeek}
                 probability={teams.length === 1 ? undefined : probability === null ? null : i === 0 ? probability : 1 - probability} />
-                {spotlight && teams.length === 2 && i === 0 && <MatchupIcons teams={teams} probability={probability} />}
+                {spotlight && teams.length === 2 && i === 0 && <MatchupIcons teams={teams} probability={probability} projectionWeek={projectionWeek} />}
               </Fragment>)}
             </div>}
             {spotlight && teams.length === 2 && <MatchupRoster left={teams[0]} right={teams[1]} />}
@@ -162,6 +172,8 @@ export default function Scoreboard({ delayMs = 0, spotlight = true, onRefreshRea
         {state.error && state.snapshot && <strong>Showing previous data</strong>}
         {live.error && <span>{live.error}</span>}
         {snapshot?.matchupWarning && <span>{snapshot.matchupWarning}</span>}
+        {mode === "head-to-head" && matchups.some(matchup => matchup.projectionWeek !== undefined && matchup.probability !== null) &&
+          <span>Available projections and win probabilities are for Week {snapshot!.week} only where labeled.</span>}
         {mode === "guillotine" && elimination?.thunderdome && <strong className="scoreboard-thunderdome">THUNDERDOME · {elimination.teams.length} at risk{elimination.hidden ? ` · ${elimination.hidden} below 1%` : ""}</strong>}
       </div>
       {mode === "guillotine" && elimination?.incomplete && <p className="scoreboard-error" role="status">Missing scores or projections. Elimination risk is unavailable.</p>}

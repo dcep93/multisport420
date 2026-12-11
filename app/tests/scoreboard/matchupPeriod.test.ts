@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { headToHead, parseScoreboard } from "../../src/app_x/scoreboard/data";
+import { guillotine, headToHead, parseScoreboard } from "../../src/app_x/scoreboard/data";
+import { headToHeadProbability } from "../../src/app_x/scoreboard/probability";
 import { matchupLabel, matchupPeriod } from "../../src/app_x/scoreboard/matchupPeriod";
 
 const stat = (week: number, value: number, source = 1) => ({ seasonId: 2026, scoringPeriodId: week, statSourceId: source, statSplitTypeId: 1, appliedTotal: value });
@@ -21,13 +22,17 @@ describe("ESPN matchup periods", () => {
     expect(parse().matchupWeeks).toEqual([14, 15]);
     expect(parse().matchups).toHaveLength(1);
   });
-  it("withholds full projections and odds when the future week has no projections", () => {
+  it("keeps full projections unavailable while showing numeric weekly projections and odds", () => {
     const data = league();
-    data.schedule[0].home.totalPointsLive = 140;
-    data.schedule[0].away.totalPointsLive = 130;
     const snapshot = parse(data);
     expect(snapshot.matchups[0].map(team => team.projected)).toEqual([null, null]);
-    expect(headToHead(snapshot)[0].probability).toBeNull();
+    expect(snapshot.matchups[0].map(team => team.weeklyProjected)).toEqual([140, 130]);
+    const matchup = headToHead(snapshot)[0];
+    expect(matchup.projectionWeek).toBe(14);
+    expect(matchup.teams.map(team => team.projected)).toEqual([140, 130]);
+    expect(matchup.teams.map(team => team.score)).toEqual([40, 30]);
+    expect(matchup.probability).toBeCloseTo(headToHeadProbability({ score: 40, projected: 140 }, { score: 30, projected: 130 }), 10);
+    expect(guillotine(snapshot).incomplete).toBe(true);
     expect(snapshot.matchupWarning).toMatch(/Week 15.*projections/i);
     expect(snapshot.matchups[0][0].players![0].projected).toBe(20);
   });
@@ -39,7 +44,38 @@ describe("ESPN matchup periods", () => {
     const snapshot = parse(data);
     expect(snapshot.matchups[0].map(team => team.projected)).toEqual([140, 155]);
     expect(headToHead(snapshot)[0].probability).not.toBeNull();
+    expect(headToHead(snapshot)[0].projectionWeek).toBeUndefined();
+    expect(headToHead(snapshot)[0].teams.map(team => team.projected)).toEqual([155, 140]);
     expect(snapshot.matchupWarning).toBeUndefined();
+  });
+  it("uses weekly values for both opponents when only one full projection is available", () => {
+    const data = league();
+    data.schedule[0].away.rosterForCurrentScoringPeriod.entries[0].playerPoolEntry.player.stats.push(stat(15, 100));
+    const snapshot = parse(data);
+    expect(snapshot.matchups[0].map(team => team.projected)).toEqual([null, 230]);
+    const matchup = headToHead(snapshot)[0];
+    expect(matchup.projectionWeek).toBe(14);
+    expect(matchup.teams.map(team => [team.id, team.projected])).toEqual([[6, 140], [7, 130]]);
+    expect(matchup.probability).toBeCloseTo(headToHeadProbability({ score: 40, projected: 140 }, { score: 30, projected: 130 }), 10);
+    expect(snapshot.matchups[0][1].projected).toBe(230);
+  });
+  it("keeps a missing weekly baseline unavailable even with complete future projections", () => {
+    const data = league();
+    delete data.schedule[0].home.totalProjectedPointsLive;
+    for (const side of [data.schedule[0].home, data.schedule[0].away]) {
+      side.rosterForCurrentScoringPeriod.entries[0].playerPoolEntry.player.stats.push(stat(15, 100));
+    }
+    const snapshot = parse(data), matchup = headToHead(snapshot)[0];
+    expect(snapshot.matchups[0][0]).toMatchObject({ projected: null, weeklyProjected: null });
+    expect(matchup.projectionWeek).toBe(14);
+    expect(matchup.teams.map(team => [team.id, team.projected])).toEqual([[7, 130], [6, null]]);
+    expect(matchup.probability).toBeNull();
+  });
+  it("preserves the current-week optimizer delta in weekly fallback", () => {
+    const data = league();
+    data.schedule[0].home.rosterForCurrentScoringPeriod.entries.push(entry(3, 20, [stat(14, 30)]));
+    expect(parse(data).matchups[0][0]).toMatchObject({ projected: null, weeklyProjected: 150 });
+    expect(headToHead(parse(data))[0].teams[0].projected).toBe(150);
   });
   it.each([
     [stat(15, 25, 0)], [{ ...stat(15, 25), seasonId: 2025 }], [{ ...stat(15, 25), statSplitTypeId: 0 }],
@@ -54,7 +90,9 @@ describe("ESPN matchup periods", () => {
     const side = data.schedule[0].home;
     side.totalPointsLive = 140; side.totalProjectedPointsLive = 220; side.pointsByScoringPeriod = { 14: 100, 15: 40 };
     side.rosterForCurrentScoringPeriod.entries = [entry(1, 0, [stat(15, 20)]), entry(3, 20, [stat(15, 30)])];
-    const team = parse(data).matchups[0][0];
+    const snapshot = parse(data), team = snapshot.matchups[0][0];
+    expect(team.weeklyProjected).toBeUndefined();
+    expect(headToHead(snapshot)[0].projectionWeek).toBeUndefined();
     expect(team.score).toBe(140);
     expect(team.projected).toBe(230); // aggregate 220 + current-week optimizer delta 10
     expect(team.players![0].projected).toBe(20);
@@ -120,9 +158,14 @@ describe("ESPN matchup periods", () => {
   it("preserves single-week and native Knockout totals without future extrapolation", () => {
     const data = league(); delete data.settings.scheduleSettings; data.status.currentMatchupPeriod = 14;
     expect(parse(data).matchups[0][0].projected).toBe(140);
+    expect(parse(data).matchups[0][0].weeklyProjected).toBeUndefined();
+    expect(headToHead(parse(data))[0].projectionWeek).toBeUndefined();
     data.settings.scheduleSettings = { matchupPeriods: { 14: [14, 15] } };
     data.schedule = [{ matchupPeriodId: 14, teams: [data.schedule[0].home, data.schedule[0].away] }];
     expect(parse(data).matchups[0][0].projected).toBe(140);
     expect(parse(data).knockout).toBe(true);
+    expect(parse(data).matchups[0][0].weeklyProjected).toBeUndefined();
+    expect(headToHead(parse(data))).toEqual([]);
+    expect(guillotine(parse(data)).incomplete).toBe(false);
   });
 });

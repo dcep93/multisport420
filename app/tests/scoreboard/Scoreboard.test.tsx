@@ -403,7 +403,7 @@ it.each([false, true])("shows the empty state without invented pairings (spotlig
   expect(screen.getByLabelText("Mode")).toBeInTheDocument();
 });
 
-it.each([false, true])("labels both matchup weeks and hides incomplete totals and odds (spotlight=%s)", async spotlight => {
+it.each([false, true])("labels weekly fallback projections and odds alongside cumulative matchup scores (spotlight=%s)", async spotlight => {
   const result: any = fullLeagueResponse();
   result.data.settings = { scheduleSettings: { matchupPeriods: { 2: [2, 3] } } };
   send.mockResolvedValue(result);
@@ -412,11 +412,14 @@ it.each([false, true])("labels both matchup weeks and hides incomplete totals an
   const cards = within(screen.getByRole("region", { name: "Scoreboard matchups" })).getAllByRole("article");
   for (const card of cards) {
     expect(within(card).getByText("Weeks 2–3 · Week 1/2")).toBeVisible();
-    expect(within(card).getByLabelText(/win probability/)).toHaveTextContent("—");
-    expect(within(card).getAllByTitle("Projected final")).toHaveLength(2);
+    expect(within(card).getByLabelText(/win probability.*Week 2 only/)).toHaveTextContent(/\d+\.\d{2}%/);
+    expect(within(card).getByText("Week 2 only")).toBeVisible();
+    expect(within(card).getAllByTitle("Projected final — Week 2 only")).toHaveLength(2);
+    expect(within(card).getAllByText("Projected final — Week 2 only:")).toHaveLength(2);
     expect(card).not.toHaveTextContent(/100\.00%/);
   }
-  expect(screen.getByText(/Week 3 projections are missing/)).toBeVisible();
+  expect(screen.getByText(/Week 3 projections are missing/)).toHaveTextContent("full-matchup projections and full-matchup win probabilities are unavailable");
+  expect(screen.getByText(/Available projections and win probabilities are for Week 2 only/)).toBeVisible();
 });
 
 it.each([false, true])("labels the second matchup week and retains cumulative scores (spotlight=%s)", async spotlight => {
@@ -430,4 +433,5 @@ it.each([false, true])("labels the second matchup week and retains cumulative sc
   expect(screen.getAllByText("Weeks 2–3 · Week 2/2")).toHaveLength(5);
   expect(screen.getByText("140.00")).toBeVisible();
   expect(screen.queryByText(/projections are missing/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Week \d+ only/)).not.toBeInTheDocument();
 });

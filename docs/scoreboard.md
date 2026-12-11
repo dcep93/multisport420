@@ -135,10 +135,18 @@ A full-matchup projection adds only future weeks to the live projection. Every
 occupied starting slot must have an unambiguous current-season ESPN weekly
 projection (`statSourceId: 1`, `statSplitTypeId: 1`) for each future week, sourced
 from the roster and supplemental player pool. Bench and IR players are excluded,
-and empty slots contribute zero. Missing future projections leave full-matchup
-projections and probabilities unavailable, with an explanation in the status
-area; current-week projections are never doubled or extrapolated. Single-week
-and native Knockout behavior is unchanged. As of December 10, 2026, league
+and empty slots contribute zero. Missing future projections leave canonical
+full-matchup projections and probabilities unavailable. During the first week,
+head-to-head cards instead use the available live/optimized weekly projections
+for **both** opponents, labeled **Week 14 only** (using the current week) beside
+odds in compact and spotlight layouts. Projection tooltips and accessible labels
+identify that same scope; actual scores and the matchup week range stay cumulative.
+Missing weekly inputs still show a dash and withhold the pair's odds. The status
+area distinguishes unavailable full-matchup totals from available weekly odds.
+When both full projections are available, or in week two with cumulative live
+carryover, cards use full-matchup projections and odds without the weekly label.
+Current-week projections are never doubled or extrapolated. Single-week and
+native Knockout behavior is unchanged. As of December 10, 2026, league
 203836968 maps matchup 14 to weeks 14–15, but its ESPN response does not include
 week 15 player projections, so a reliable full-matchup projection is unavailable.
 
