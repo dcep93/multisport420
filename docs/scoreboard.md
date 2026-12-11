@@ -58,12 +58,16 @@ current scoring week.
 
 When spotlighted, each team's current W–L record appears to the right of its name when ESPN provides it. Both team icons sit together in the center of the matchup header, separated by a small “vs”; unavailable images fall back to team initials. Paired teams appear side by side with a shared roster table:
 **score A (projection), player A, position, player B, score B (projection)**.
-Players align by lineup slot; repeated slots get separate rows. Bench and IR
+Both roster layouts show the optimized assignment when it is available: selected
+players occupy their projected slots, unselected players appear on the bench,
+and IR players remain in IR. Each team is labeled **Projected lineup**. Missing
+or unreliable optimization retains ESPN slots and the **ESPN lineup** label.
+Players align by the displayed lineup slot; repeated slots get separate rows. Bench and IR
 players align by position and remain labeled. Unequal rosters retain every
 player with an empty opposing side. Single teams retain their full roster list.
 Completed NFL games omit player projections; a locked lineup alone
-does not indicate a completed game. The optimized projection described
-below still accounts for eligible players currently on the bench.
+does not indicate a completed game. These display assignments leave canonical
+ESPN roster data, player statistics, game links, and activity highlights intact.
 Team actual scores remain ESPN's totals and do not include bench points.
 
 Player highlights follow their NFL team's live game: grey while playing,
@@ -158,7 +162,8 @@ projection adjusts ESPN's live baseline by the change in unlocked starters for
 the current scoring week, preserving any completed-week carryover.
 Incomplete metadata preserves ESPN's projection. Selected starters or a fallback
 reason are logged with the `[Multisport420] Projected roster` prefix. This does
-not change your actual ESPN lineup.
+not change your actual ESPN lineup; only the roster display follows the successful
+projected assignment described above.
 
 The probability models are the existing custom NFLStream-derived estimates,
 not ESPN win odds. For each team, `r = max(0, projected - actual)` and

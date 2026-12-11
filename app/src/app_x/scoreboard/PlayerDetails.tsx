@@ -1,6 +1,7 @@
 import type { Snapshot, Team } from "./data";
 import type { PlayerScore, RosterPlayer } from "./players";
 import { matchupRows } from "./matchupRows";
+import { rosterDisplay } from "./rosterDisplay";
 import { activityClass, activityLabel } from "./liveGames";
 import type { ReactNode } from "react";
 
@@ -27,8 +28,13 @@ function PlayerName({ player }: { player?: RosterPlayer }) {
 }
 
 export function MatchupRoster({ left, right }: { left: Team; right: Team }) {
-  const rows = matchupRows(left.players, right.players);
+  const leftRoster = rosterDisplay(left), rightRoster = rosterDisplay(right);
+  const rows = matchupRows(leftRoster.players, rightRoster.players);
   return <div className="scoreboard-matchup-roster">
+    <div className="scoreboard-lineup-labels">
+      <span aria-label={`${left.name} lineup`}>{leftRoster.label}</span>
+      <span aria-label={`${right.name} lineup`}>{rightRoster.label}</span>
+    </div>
     {!left.players?.length && <p className="scoreboard-detail-empty">{left.name}: roster unavailable.</p>}
     {!right.players?.length && <p className="scoreboard-detail-empty">{right.name}: roster unavailable.</p>}
     {rows.length > 0 && <table aria-label={`${left.name} versus ${right.name} players`}>
@@ -51,13 +57,15 @@ export function MatchupRoster({ left, right }: { left: Team; right: Team }) {
 }
 
 export function Roster({ team }: { team: Team }) {
-  if (!team.players?.length) return <p className="scoreboard-detail-empty">Roster unavailable.</p>;
+  const roster = rosterDisplay(team);
+  if (!roster.players.length) return <p className="scoreboard-detail-empty">Roster unavailable.</p>;
   return <div className="scoreboard-roster">
+    <div className="scoreboard-lineup-labels" aria-label={`${team.name} lineup`}>{roster.label}</div>
     <table aria-label={`${team.name} players`}>
       <thead><tr><th scope="col">Player</th><th scope="col">Score <span>(proj)</span></th></tr></thead>
-      <tbody>{team.players.map((player, index) => <tr key={player.id} title={activityLabel(player.activity)} className={[
+      <tbody>{roster.players.map((player, index) => <tr key={player.id} title={activityLabel(player.activity)} className={[
         activityClass(player), player.slotId === 20 || player.slotId === 21
-          ? `scoreboard-bench${![20, 21].includes(team.players![index - 1]?.slotId) ? " scoreboard-reserve-start" : ""}` : "",
+          ? `scoreboard-bench${![20, 21].includes(roster.players[index - 1]?.slotId) ? " scoreboard-reserve-start" : ""}` : "",
       ].filter(Boolean).join(" ")}>
         <th scope="row"><span className="scoreboard-player-label">
           <span className="scoreboard-player-slot" title={`${player.position} · ${player.slot}`}>{player.slot}</span>

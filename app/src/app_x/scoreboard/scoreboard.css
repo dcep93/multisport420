@@ -83,6 +83,8 @@
 .scoreboard-spotlight .scoreboard-paired .scoreboard-team:last-child .scoreboard-points { justify-content: flex-end; }
 .scoreboard-spotlight .scoreboard-paired .scoreboard-probability { margin-bottom: 0; }
 .scoreboard-matchup-roster { padding: 0 24px; }
+.scoreboard-lineup-labels { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0 0; color: var(--scoreboard-muted); font-size: 10px; }
+.scoreboard-lineup-labels > :last-child { text-align: right; }
 .scoreboard-matchup-roster table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
 .scoreboard-matchup-score-col { width: 110px; }
 .scoreboard-matchup-position-col { width: 84px; }

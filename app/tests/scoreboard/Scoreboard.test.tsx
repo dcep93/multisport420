@@ -259,7 +259,7 @@ it("uses exactly five compact matchup rows and switches to paired spotlight with
   expect(send).toHaveBeenCalledTimes(1);
 });
 
-it.each(["head-to-head", "guillotine"])("renders all roster rows and final-game scores without optimization copy in %s", async mode => {
+it.each(["head-to-head", "guillotine"])("renders the projected roster and final-game scores in %s", async mode => {
   window.history.replaceState({}, "", `/scoreboard?mode=${mode}`);
   const data: any = response();
   // Use the other optimized league so both freely selectable modes remain covered.
@@ -286,7 +286,10 @@ it.each(["head-to-head", "guillotine"])("renders all roster rows and final-game 
   expect(finished).toHaveTextContent("30.00");
   expect(within(finished).queryByTitle("Player projection")).not.toBeInTheDocument();
   const selected = within(table).getByRole("row", { name: /Better bench/ });
-  expect(selected).toHaveTextContent("Bench");
+  expect(selected).toHaveTextContent("QB");
+  expect(selected).not.toHaveClass("scoreboard-bench");
+  expect(within(table).getByRole("row", { name: /Starter/ })).toHaveTextContent("Bench");
+  expect(screen.getByLabelText("Alpha lineup")).toHaveTextContent("Projected lineup");
   expect(selected).toHaveTextContent("Better bench");
   expect(screen.queryByText(/Included in optimized projection/)).not.toBeInTheDocument();
   expect(document.body.textContent).not.toContain("★");
