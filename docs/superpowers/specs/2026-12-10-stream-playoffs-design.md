@@ -26,9 +26,10 @@ week from the fantasy matchup. The authenticated league currently maps period
 14 to weeks [14,15] and period 15 to [16,17]. Label the full range and Week 1/2
 or Week 2/2 in both layouts. Player rows, leaders, and NFL status stay weekly.
 
-Use ESPN's matchup actual totals and verify their relation to weekly live
-totals before adding completed-week carryover: never count a prior week twice.
-Preserve completed-week actuals when composing a current-week live projection.
+Use ESPN's cumulative matchup actual totals: never add completed-week carryover
+again. Authenticated 2025 finals confirm totalPointsLive 291.86 equals weekly
+scores 124.56 + 167.30. Preserve the cumulative live projection baseline when
+applying the current-week lineup optimization delta.
 If future-week projections are absent, expose no full-matchup projection or win
 percentage, with an explanatory status. Do not extrapolate by doubling this
 week. Use supplied per-player future-week projections only if all occupied
@@ -50,3 +51,13 @@ main, push, await Firebase deployment, and verify production in Chrome.
 Scope, missing-data behavior, extension exclusion, and delivery are explicit.
 Authenticated ESPN confirms week 15 projections are not currently supplied in
 the base roster response. The no-projection state is therefore expected today.
+
+## Verification results
+
+- All 513 application tests passed across 32 files; TypeScript/Vite build passed.
+- Independent specification and code-quality reviews passed.
+- Chrome with the existing extension played the actual Patriots/Vikings stream.
+- Authenticated Chrome showed all five real matchup cards, current-week rosters,
+  Weeks 14–15 / Week 1/2 labels, and the missing-week-15 projection explanation.
+- Compact cards fit the 110px fixture; spotlight labels clear the team icons.
+- The extension was not modified or packaged by this task.

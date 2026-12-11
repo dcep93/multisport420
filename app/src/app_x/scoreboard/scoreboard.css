@@ -161,6 +161,13 @@
 .scoreboard-team-icon { display: block; flex-shrink: 0; width: clamp(64px, 8cqw, 104px); height: clamp(64px, 8cqw, 104px); object-fit: contain; border-radius: 50%; background: #30251d; }
 .scoreboard-team-initials { display: grid; place-items: center; color: #c9b49d; font-size: 26px; font-weight: 500; }
 .scoreboard-versus { color: #a58d75; font-size: 9px; letter-spacing: .1em; text-transform: uppercase; }
-.scoreboard-points-for-label { display: block; margin-top: 4px; color: var(--scoreboard-muted); font-size: 12px; letter-spacing: 0; }
-.scoreboard-points-for-baseline { color: var(--scoreboard-muted); }
-.scoreboard-matchup-roster .scoreboard-points-for-baseline th { text-align: center; white-space: normal; }
+
+.scoreboard-matchup-period { margin: 0 0 14px; text-align: center; color: var(--night-muted); font-size: 11px; line-height: 1.2; }
+/* The icon row is shifted upward 24px; reserve that space beneath the period. */
+.scoreboard-spotlight .scoreboard-multiweek > .scoreboard-matchup-period { margin-bottom: 40px; }
+.scoreboard-compact .scoreboard-multiweek { flex-direction: column; justify-content: center; }
+.scoreboard-compact .scoreboard-matchup-period { flex: none; margin: 0 0 2cqh; font-size: clamp(8px, 8cqh, 12px); white-space: nowrap; }
+.scoreboard-compact .scoreboard-multiweek .scoreboard-compact-matchup { gap: .6cqh; }
+.scoreboard-compact .scoreboard-multiweek .scoreboard-team-name { font-size: clamp(9px, 10cqh, 18px); }
+.scoreboard-compact .scoreboard-multiweek .scoreboard-points { font-size: clamp(12px, 15cqh, 28px); }
+.scoreboard-compact .scoreboard-multiweek .scoreboard-probability { font-size: clamp(10px, 10cqh, 20px); }

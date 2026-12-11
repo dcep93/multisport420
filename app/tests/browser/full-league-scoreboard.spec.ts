@@ -1,13 +1,9 @@
 import { expect, test } from "@playwright/test";
 
-test("temporary scoreboard has two bubbles, percentages, and spotlight player details", async ({ page }) => {
+test("scoreboard restores every ESPN pairing with percentages and spotlight player details", async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', error => { if (errors.length < 3) errors.push(error.stack ?? error.message); });
-  const names: Record<number, string> = {
-    2: "Crystal Showers FC", 7: "Offensive Hairlines",
-    10: "Operation Epstein's Fury", 9: "Sunday Night Reffing",
-  };
-  const teams = Array.from({ length: 10 }, (_, i) => ({ id: i + 1, name: names[i + 1] ?? `Team ${i + 1}` }));
+  const teams = Array.from({ length: 10 }, (_, i) => ({ id: i + 1, name: `Team ${i + 1}` }));
   const side = (id: number) => ({ teamId: id, totalPointsLive: 80 + id,
     totalProjectedPointsLive: 115 + id, rosterForCurrentScoringPeriod: { entries: [{
       playerId: id, lineupSlotId: 0, playerPoolEntry: { appliedStatTotal: 10 + id,
@@ -17,7 +13,7 @@ test("temporary scoreboard has two bubbles, percentages, and spotlight player de
       },
     }] } });
   const data = { id: 203836968, scoringPeriodId: 2, status: { currentMatchupPeriod: 2 },
-    settings: { name: "Two bubble fixture" }, teams,
+    settings: { name: "Full league fixture" }, teams,
     schedule: [[2, 9], [7, 10], [1, 3], [4, 5], [6, 8]].flatMap(([a, b]) => [
       { matchupPeriodId: 1, home: { teamId: a, totalPoints: a === 10 ? 150 : 140 },
         away: { teamId: b, totalPoints: b === 10 ? 150 : 140 } },
@@ -36,15 +32,17 @@ test("temporary scoreboard has two bubbles, percentages, and spotlight player de
   await page.route("https://site.api.espn.com/**", route => route.fulfill({ json: { events: [] } }));
 
   for (const compact of [true, false]) {
-    await page.goto(`/tests/fixtures/temporaryScoreboard.html${compact ? '?compact' : ''}`);
+    await page.goto(`/tests/fixtures/fullLeagueScoreboard.html${compact ? '?compact' : ''}`);
     const cards = page.locator('.scoreboard-card');
-    await expect(cards, errors.join('\n')).toHaveCount(2);
-    await expect(cards.nth(0)).toHaveAttribute('aria-label', /Crystal Showers FC versus Sunday Night Reffing/);
-    await expect(cards.nth(1)).toHaveAttribute('aria-label', /Operation Epstein's Fury versus Sunday Night Reffing/);
+    await expect(cards, errors.join('\n')).toHaveCount(5);
+    const pairings = await cards.evaluateAll(elements => elements.map(element => element.getAttribute('aria-label')));
+    expect(pairings).toEqual(expect.arrayContaining([
+      'Team 9 versus Team 2', 'Team 10 versus Team 7', 'Team 3 versus Team 1', 'Team 5 versus Team 4', 'Team 8 versus Team 6',
+    ]));
+    await expect(page.getByLabel('Mode')).toHaveValue('head-to-head');
     for (const card of await cards.all()) {
       await expect(card).toContainText(/\d+\.\d{2}%/);
     }
-    await expect(cards.nth(1)).toContainText('Points For');
     if (compact) {
       await expect(page.getByRole('table')).toHaveCount(0);
       const fits = await cards.evaluateAll(elements => elements.every(element => {
@@ -56,15 +54,11 @@ test("temporary scoreboard has two bubbles, percentages, and spotlight player de
       }));
       expect(fits).toBe(true);
     } else {
-      for (const [index, ids] of [[2, 9], [10, 9]].entries()) {
-        for (const id of ids) await expect(cards.nth(index)).toContainText(`Quarterback ${id}`);
+      for (const card of await cards.all()) {
+        await expect(card.getByRole('table')).toBeVisible();
+        await expect(card.getByText(/^Quarterback \d+$/)).toHaveCount(2);
       }
-      await expect(cards.nth(1)).toContainText(/previous weeks/i);
-      await expect(cards.nth(1)).toContainText('150.00');
-      await expect(cards.nth(1)).toContainText('140.00');
-      const baseline = cards.nth(1).locator('.scoreboard-points-for-baseline');
-      await expect(baseline).toBeVisible();
-      expect(await baseline.evaluate(row => row.parentElement?.firstElementChild === row)).toBe(true);
+      await expect(page.getByText('Previous weeks Points For')).toHaveCount(0);
     }
   }
   expect(errors).toEqual([]);

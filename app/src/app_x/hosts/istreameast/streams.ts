@@ -74,7 +74,9 @@ export function parseStreamWatchPage(streamWatchPageHtml: string, pageUrl = ISTR
       url: resolveUrl(button.getAttribute("data-src") || decodePlayerUrl(button.getAttribute("data-e") ?? ""), pageUrl),
     }))
     .filter((source) => source.url);
-  const sourceUrls = Array.from(new Set([embedPageUrl, ...advertisedSources.map((source) => source.url)].filter(Boolean)));
+  const stageSources = decodeStageSources(document.querySelector("#stage[data-k][data-s]"))
+    .map(url => resolveUrl(url.trim(), pageUrl)).filter(Boolean);
+  const sourceUrls = Array.from(new Set([embedPageUrl, ...advertisedSources.map((source) => source.url), ...stageSources].filter(Boolean)));
 
   return {
     embedPageUrl: embedPageUrl || sourceUrls[0] || "",
@@ -86,6 +88,20 @@ export function parseStreamWatchPage(streamWatchPageHtml: string, pageUrl = ISTR
     watchPageUrl: resolveUrl(Array.from(document.querySelectorAll("a[href]"))
       .find((link) => link.textContent?.trim().toLowerCase() === "watch")?.getAttribute("href") ?? "", pageUrl),
   };
+}
+
+function decodeStageSources(stage: Element | null): string[] {
+  if (!stage) return [];
+  try {
+    const key = atob(stage.getAttribute("data-k") ?? "");
+    if (!key.length) return [];
+    const payload = atob(stage.getAttribute("data-s") ?? "");
+    const decoded = Array.from(payload, (byte, i) => String.fromCharCode(byte.charCodeAt(0) ^ key.charCodeAt(i % key.length))).join("");
+    const urls: unknown = JSON.parse(decoded);
+    return Array.isArray(urls) && urls.every(url => typeof url === "string") ? urls : [];
+  } catch {
+    return [];
+  }
 }
 
 function decodePlayerUrl(encoded: string) {

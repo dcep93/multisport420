@@ -1,0 +1,128 @@
+import { describe, expect, it } from "vitest";
+import { headToHead, parseScoreboard } from "../../src/app_x/scoreboard/data";
+import { matchupLabel, matchupPeriod } from "../../src/app_x/scoreboard/matchupPeriod";
+
+const stat = (week: number, value: number, source = 1) => ({ seasonId: 2026, scoringPeriodId: week, statSourceId: source, statSplitTypeId: 1, appliedTotal: value });
+const entry = (id: number, slot = 0, stats = [stat(14, 20)]) => ({ playerId: id, lineupSlotId: slot,
+  playerPoolEntry: { appliedStatTotal: 0, lineupLocked: false, player: { id, fullName: `Player ${id}`, defaultPositionId: 1, eligibleSlots: [0, 20], stats } } });
+const league = (): any => ({ id: 203836968, scoringPeriodId: 14, status: { currentMatchupPeriod: 15 },
+  settings: { scheduleSettings: { matchupPeriods: { 14: [14, 15], 15: [16, 17] } }, rosterSettings: { lineupSlotCounts: { 0: 1, 20: 2 } } },
+  teams: [{ id: 6, name: "Alpha" }, { id: 7, name: "Bravo" }], schedule: [{ matchupPeriodId: 14,
+    home: { teamId: 6, totalPointsLive: 40, totalProjectedPointsLive: 140, pointsByScoringPeriod: { 14: 40 }, rosterForCurrentScoringPeriod: { entries: [entry(1)] } },
+    away: { teamId: 7, totalPointsLive: 30, totalProjectedPointsLive: 130, pointsByScoringPeriod: { 14: 30 }, rosterForCurrentScoringPeriod: { entries: [entry(2)] } },
+  }, { matchupPeriodId: 15, home: { teamId: 6, totalPointsLive: 999, totalProjectedPointsLive: 999 } }] });
+const parse = (data = league()) => parseScoreboard(data, 2026, 1000);
+
+describe("ESPN matchup periods", () => {
+  it("maps the scoring week before stale status and retains single-week fallback", () => {
+    expect(matchupPeriod(league())).toEqual({ id: 14, weeks: [14, 15] });
+    expect(matchupPeriod({ scoringPeriodId: 15, status: { currentMatchupPeriod: 14 } })).toEqual({ id: 14, weeks: [15] });
+    expect(matchupPeriod({ scoringPeriodId: 4 })).toEqual({ id: 4, weeks: [4] });
+    expect(parse().matchupWeeks).toEqual([14, 15]);
+    expect(parse().matchups).toHaveLength(1);
+  });
+  it("withholds full projections and odds when the future week has no projections", () => {
+    const data = league();
+    data.schedule[0].home.totalPointsLive = 140;
+    data.schedule[0].away.totalPointsLive = 130;
+    const snapshot = parse(data);
+    expect(snapshot.matchups[0].map(team => team.projected)).toEqual([null, null]);
+    expect(headToHead(snapshot)[0].probability).toBeNull();
+    expect(snapshot.matchupWarning).toMatch(/Week 15.*projections/i);
+    expect(snapshot.matchups[0][0].players![0].projected).toBe(20);
+  });
+  it("adds complete future starting projections from roster and supplemental pool, allowing zero", () => {
+    const data = league();
+    data.schedule[0].home.rosterForCurrentScoringPeriod.entries[0].playerPoolEntry.player.stats.push(stat(15, 0));
+    data.schedule[0].home.rosterForCurrentScoringPeriod.entries.push(entry(3, 20));
+    data.scoreboardDetails = { players: [{ player: { id: 2, stats: [stat(15, 25)] } }] };
+    const snapshot = parse(data);
+    expect(snapshot.matchups[0].map(team => team.projected)).toEqual([140, 155]);
+    expect(headToHead(snapshot)[0].probability).not.toBeNull();
+    expect(snapshot.matchupWarning).toBeUndefined();
+  });
+  it.each([
+    [stat(15, 25, 0)], [{ ...stat(15, 25), seasonId: 2025 }], [{ ...stat(15, 25), statSplitTypeId: 0 }],
+    [{ ...stat(15, 25), appliedTotal: null }], [stat(15, 25), stat(15, 26)],
+  ].map(stats => ({ stats })))("requires unambiguous current-year weekly projection rows: $stats", ({ stats }) => {
+    const data = league();
+    data.schedule[0].home.rosterForCurrentScoringPeriod.entries[0].playerPoolEntry.player.stats.push(...stats);
+    expect(parse(data).matchups[0][0].projected).toBeNull();
+  });
+  it("does not count prior weeks twice in authoritative second-week totals or lineup optimization", () => {
+    const data = league(); data.scoringPeriodId = 15;
+    const side = data.schedule[0].home;
+    side.totalPointsLive = 140; side.totalProjectedPointsLive = 220; side.pointsByScoringPeriod = { 14: 100, 15: 40 };
+    side.rosterForCurrentScoringPeriod.entries = [entry(1, 0, [stat(15, 20)]), entry(3, 20, [stat(15, 30)])];
+    const team = parse(data).matchups[0][0];
+    expect(team.score).toBe(140);
+    expect(team.projected).toBe(230); // aggregate 220 + current-week optimizer delta 10
+    expect(team.players![0].projected).toBe(20);
+  });
+  it("trusts authoritative live aggregates even when historical breakdown is absent", () => {
+    const data = league(); data.scoringPeriodId = 15;
+    Object.assign(data.schedule[0].home, { totalPointsLive: 291.86, totalProjectedPointsLive: 291.86 });
+    delete data.schedule[0].home.pointsByScoringPeriod;
+    expect(parse(data).matchups[0][0]).toMatchObject({ score: 291.86, projected: 291.86 });
+  });
+  it("requires all elapsed weeks when reconstructing absent actual totals; preserves negatives and zeros", () => {
+    const data = league(); data.scoringPeriodId = 15;
+    const side = data.schedule[0].home; delete side.totalPointsLive;
+    side.pointsByScoringPeriod = { 14: -2, 15: 0 };
+    expect(parse(data).matchups[0][0].score).toBe(-2);
+    delete side.pointsByScoringPeriod[14];
+    const snapshot = parse(data);
+    expect(snapshot.matchups[0][0].score).toBeNull();
+    expect(headToHead(snapshot)[0].probability).toBeNull();
+    expect(snapshot.matchupWarning).toMatch(/actual/i);
+  });
+  it("includes commissioner adjustments only when reconstructing absent live actuals", () => {
+    const data = league(); data.scoringPeriodId = 15;
+    const side = data.schedule[0].away;
+    side.pointsByScoringPeriod = { 14: 100, 15: 40 }; side.adjustment = -5;
+    side.totalPointsLive = 135;
+    expect(parse(data).matchups[0][1].score).toBe(135);
+    delete side.totalPointsLive;
+    expect(parse(data).matchups[0][1].score).toBe(135);
+    side.adjustment = "unknown";
+    expect(parse(data).matchups[0][1].score).toBeNull();
+  });
+  it("uses the mapped historical range after the season without inventing week progress", () => {
+    const data = league(); data.scoringPeriodId = 19;
+    data.schedule = [{ matchupPeriodId: 15,
+      home: { teamId: 7, pointsByScoringPeriod: { 16: 124.56, 17: 167.3 }, totalPoints: 291.86, totalPointsLive: 291.86, totalProjectedPointsLive: 291.86 },
+      away: { teamId: 1, pointsByScoringPeriod: { 16: 146.34, 17: 114.86 }, totalPoints: 261.2, totalPointsLive: 261.2, totalProjectedPointsLive: 261.2 },
+    }];
+    const snapshot = parse(data);
+    expect(snapshot.matchupWeeks).toEqual([16, 17]);
+    expect(snapshot.matchups[0].map(team => team.score)).toEqual([291.86, 261.2]);
+    expect(matchupLabel(snapshot.week, snapshot.matchupWeeks)).toBe("Weeks 16–17");
+  });
+  it("applies only the current-week optimization delta before adding future starters", () => {
+    const data = league();
+    data.schedule[0].home.rosterForCurrentScoringPeriod.entries = [entry(1, 0, [stat(14, 20), stat(15, 15)]), entry(3, 20, [stat(14, 30)])];
+    expect(parse(data).matchups[0][0].projected).toBe(165); // live 140 + weekly delta 10 + future 15
+  });
+  it("requires every occupied future starting slot, while absent and empty rosters differ", () => {
+    const data = league(), side = data.schedule[0].away;
+    side.rosterForCurrentScoringPeriod.entries = [entry(2, 0, [stat(15, 15)]), entry(3, 2)];
+    expect(parse(data).matchups[0][1].projected).toBeNull();
+    side.rosterForCurrentScoringPeriod.entries = [];
+    expect(parse(data).matchups[0][1].projected).toBe(130);
+    delete side.rosterForCurrentScoringPeriod;
+    expect(parse(data).matchups[0][1].projected).toBeNull();
+  });
+  it("does not misclassify current-roster ownership when ESPN status points to a different matchup", () => {
+    const data = league();
+    data.scoreboardDetails = { players: [{ onTeamId: 0, player: { id: 1, stats: [stat(14, 40, 0)] } }] };
+    expect(parse(data).leaders?.unowned).toEqual([]);
+  });
+  it("preserves single-week and native Knockout totals without future extrapolation", () => {
+    const data = league(); delete data.settings.scheduleSettings; data.status.currentMatchupPeriod = 14;
+    expect(parse(data).matchups[0][0].projected).toBe(140);
+    data.settings.scheduleSettings = { matchupPeriods: { 14: [14, 15] } };
+    data.schedule = [{ matchupPeriodId: 14, teams: [data.schedule[0].home, data.schedule[0].away] }];
+    expect(parse(data).matchups[0][0].projected).toBe(140);
+    expect(parse(data).knockout).toBe(true);
+  });
+});

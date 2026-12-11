@@ -357,64 +357,77 @@ it("keeps players without a known NFL game readable without inventing a boxscore
   expect(screen.queryByRole("link")).not.toBeInTheDocument();
 });
 
-const temporaryResponse = () => ({ ...response(), data: {
+const fullLeagueResponse = () => ({ ...response(), data: {
   id: 203836968, scoringPeriodId: 2,
-  teams: [1, 2, 3, 4, 7, 9, 10, 11].map(id => ({ id, name: `Manager ${id}`,
+  teams: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(id => ({ id, name: `Manager ${id}`,
     roster: { entries: [{ playerId: id, lineupSlotId: 0, playerPoolEntry: { appliedStatTotal: id,
       player: { id, fullName: `Player ${id}`, defaultPositionId: 1, stats: [] } } }] },
   })),
-  schedule: [1, 2].flatMap(period => [[1, 9], [7, 3], [4, 2], [10, 11]].map(([home, away]) => ({
+  schedule: [1, 2].flatMap(period => [[7, 8], [6, 3], [1, 2], [10, 9], [4, 5]].map(([home, away]) => ({
     matchupPeriodId: period, winner: period === 1 ? "HOME" : "UNDECIDED",
     home: { teamId: home, totalPoints: home * 10, totalPointsLive: home, totalProjectedPointsLive: home + 20 },
     away: { teamId: away, totalPoints: away * 10, totalPointsLive: away, totalProjectedPointsLive: away + 20 },
   }))),
 } });
 
-it.each([false, true])("replaces the strip with exactly two percentage bubbles (spotlight=%s)", async spotlight => {
-  window.history.replaceState({}, "", "/scoreboard?mode=guillotine");
-  send.mockResolvedValue(temporaryResponse());
+it.each([false, true])("renders every actual ESPN pairing with Mode and current player details (spotlight=%s)", async spotlight => {
+  window.history.replaceState({}, "", "/scoreboard?mode=head-to-head");
+  send.mockResolvedValue(fullLeagueResponse());
   render(<Scoreboard spotlight={spotlight} />);
   await screen.findByRole("heading", { name: "Manager 2" });
   const cards = within(screen.getByRole("region", { name: "Scoreboard matchups" })).getAllByRole("article");
   expect(cards.map(card => card.getAttribute("aria-label"))).toEqual([
-    "Manager 2 versus Manager 4", "Manager 10 versus Manager 9 · Points For",
+    "Manager 8 versus Manager 7", "Manager 2 versus Manager 1", "Manager 10 versus Manager 9", "Manager 5 versus Manager 4", "Manager 6 versus Manager 3",
   ]);
-  for (const [index, label] of ["Manager 2 win probability", "Manager 10 Points For probability"].entries()) {
-    expect(within(cards[index]).getByLabelText(label)).toHaveTextContent(/\d+\.\d{2}%/);
-    expect(cards[index].textContent!.match(/\d+\.\d{2}%/g)).toHaveLength(1);
-  }
-  expect(screen.queryByLabelText("Mode")).not.toBeInTheDocument();
-  expect(within(cards[1]).getByText("Points For", { exact: true })).toBeVisible();
-  expect(cards[1].querySelectorAll(".scoreboard-beans, .scoreboard-crowns")).toHaveLength(0);
-  expect(within(cards[1]).getByText("110.00")).toBeInTheDocument();
-  expect(within(cards[1]).getByText("(130.00)")).toBeInTheDocument();
-  if (spotlight) {
-    expect(cards[0].querySelectorAll(".scoreboard-beans, .scoreboard-crowns")).toHaveLength(2);
-    for (const card of cards) {
-      const roster = within(card).getByRole("table");
-      expect(within(roster).getAllByText(/^Player \d+$/)).toHaveLength(2);
+  expect(screen.getByLabelText("Mode")).toHaveValue("head-to-head");
+  expect(screen.queryByText(/Points For/)).not.toBeInTheDocument();
+  for (const card of cards) {
+    expect(within(card).getByLabelText(/win probability/)).toHaveTextContent(/\d+\.\d{2}%/);
+    if (spotlight) {
+      expect(within(within(card).getByRole("table")).getAllByText(/^Player \d+$/)).toHaveLength(2);
+      expect(card.querySelectorAll(".scoreboard-beans, .scoreboard-crowns")).toHaveLength(2);
     }
-    const roster = within(cards[1]).getByRole("table");
-    const baseline = within(roster).getByRole("row", { name: /Previous weeks Points For/ });
-    expect(roster.querySelector("tbody > tr")).toBe(baseline);
-    expect(within(baseline).getByLabelText("Manager 10 previous weeks Points For")).toHaveTextContent("100.00");
-    expect(within(baseline).getByLabelText("Manager 9 previous weeks Points For")).toHaveTextContent("90.00");
-    expect(screen.getAllByText("Previous weeks Points For")).toHaveLength(1);
-  } else {
-    expect(screen.queryByRole("table")).not.toBeInTheDocument();
-    expect(screen.queryByText("Previous weeks Points For")).not.toBeInTheDocument();
   }
+  if (!spotlight) expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Mode"), { target: { value: "guillotine" } });
+  expect(screen.getByLabelText("Mode")).toHaveValue("guillotine");
+  expect(send).toHaveBeenCalledTimes(1);
 });
 
-it.each([false, true])("keeps both clearly unavailable bubbles when the requested teams are missing (spotlight=%s)", async spotlight => {
-  const result = temporaryResponse();
-  result.data.schedule = [];
+it.each([false, true])("shows the empty state without invented pairings (spotlight=%s)", async spotlight => {
+  const result = fullLeagueResponse(); result.data.schedule = [];
+  send.mockResolvedValue(result);
+  render(<Scoreboard spotlight={spotlight} />);
+  expect(await screen.findByText("No matchups available this week.")).toBeInTheDocument();
+  expect(screen.queryByRole("article")).not.toBeInTheDocument();
+  expect(screen.getByLabelText("Mode")).toBeInTheDocument();
+});
+
+it.each([false, true])("labels both matchup weeks and hides incomplete totals and odds (spotlight=%s)", async spotlight => {
+  const result: any = fullLeagueResponse();
+  result.data.settings = { scheduleSettings: { matchupPeriods: { 2: [2, 3] } } };
   send.mockResolvedValue(result);
   render(<Scoreboard spotlight={spotlight} />);
   await screen.findByRole("heading", { name: "Manager 2" });
-  expect(screen.getAllByRole("article", { name: /unavailable/ })).toHaveLength(2);
-  for (const label of ["Manager 2 win probability", "Manager 10 Points For probability"]) {
-    expect(screen.getByLabelText(label)).toHaveTextContent("—");
+  const cards = within(screen.getByRole("region", { name: "Scoreboard matchups" })).getAllByRole("article");
+  for (const card of cards) {
+    expect(within(card).getByText("Weeks 2–3 · Week 1/2")).toBeVisible();
+    expect(within(card).getByLabelText(/win probability/)).toHaveTextContent("—");
+    expect(within(card).getAllByTitle("Projected final")).toHaveLength(2);
+    expect(card).not.toHaveTextContent(/100\.00%/);
   }
-  expect(screen.queryByText("0.00")).not.toBeInTheDocument();
+  expect(screen.getByText(/Week 3 projections are missing/)).toBeVisible();
+});
+
+it.each([false, true])("labels the second matchup week and retains cumulative scores (spotlight=%s)", async spotlight => {
+  const result: any = fullLeagueResponse();
+  result.data.settings = { scheduleSettings: { matchupPeriods: { 2: [2, 3] } } };
+  result.data.scoringPeriodId = 3;
+  result.data.schedule.find((matchup: any) => matchup.matchupPeriodId === 2).home.totalPointsLive = 140;
+  send.mockResolvedValue(result);
+  render(<Scoreboard spotlight={spotlight} />);
+  await screen.findByRole("heading", { name: "Manager 2" });
+  expect(screen.getAllByText("Weeks 2–3 · Week 2/2")).toHaveLength(5);
+  expect(screen.getByText("140.00")).toBeVisible();
+  expect(screen.queryByText(/projections are missing/)).not.toBeInTheDocument();
 });

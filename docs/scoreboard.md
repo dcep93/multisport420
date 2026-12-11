@@ -35,8 +35,9 @@ displayed scores. Changing the delay, league or week clears pending updates and
 starts a fresh delay; zero displays updates immediately. ESPN and polling latency
 are additional to this intentional delay.
 
-Matchups show names, actual points, projected final points in parentheses, and
-win probability. In expanded head-to-head matchups, the favorite's percentage
+All actual ESPN matchups appear in both compact and spotlight layouts, with the
+Mode selector available for every league. Matchups show names, actual points,
+projected final points in parentheses, and win probability. In expanded head-to-head matchups, the favorite's percentage
 is replaced by one 👑 per consecutive fantasy win they **would have if they won
 this week**. The underdog's percentage
 is replaced by one 🫘 per consecutive fantasy loss they **would have if they
@@ -50,7 +51,10 @@ Missing scores/projections remain unavailable rather than being replaced by zero
 When minimized, each paired matchup uses five vertical rows: the first team's
 name, score (projection), its win probability, the second team's score
 (projection), and the second team's name. Smaller text fits a 110px panel.
-Matchups continue to scroll horizontally.
+Matchups continue to scroll horizontally. Multiweek cards also show the scoring
+week range and progress, such as **Weeks 14–15 · Week 1/2**, in both layouts.
+Roster stats, player leaders, game links, and live activity remain tied to the
+current scoring week.
 
 When spotlighted, each team's current W–L record appears to the right of its name when ESPN provides it. Both team icons sit together in the center of the matchup header, separated by a small “vs”; unavailable images fall back to team initials. Paired teams appear side by side with a shared roster table:
 **score A (projection), player A, position, player B, score B (projection)**.
@@ -115,15 +119,35 @@ Ported from Fantasy420's scoreboard at commit `0052b08d`, including its existing
 regression tests. All calculation modules live in `app/src/app_x/scoreboard`.
 There are no imports, network requests or frames pointing to Fantasy420.
 
-Actual scores use ESPN `totalPointsLive`; projections use
+Actual scores use ESPN `totalPointsLive`; projections start with
 `totalProjectedPointsLive`. Both home/away schedules and native Knockout team
 arrays are supported, including byes and previously eliminated teams.
+
+For ordinary multiweek matchups, `settings.scheduleSettings.matchupPeriods`
+maps the displayed `scoringPeriodId` to its matchup before falling back to ESPN's
+current matchup status. ESPN live totals already include completed weeks in that
+matchup: the app never adds those earlier scores a second time. If the live actual
+total is absent, reconstruction requires a finite `pointsByScoringPeriod` value
+for every elapsed week, including any finite commissioner adjustment; zero and
+negative scores are valid.
+
+A full-matchup projection adds only future weeks to the live projection. Every
+occupied starting slot must have an unambiguous current-season ESPN weekly
+projection (`statSourceId: 1`, `statSplitTypeId: 1`) for each future week, sourced
+from the roster and supplemental player pool. Bench and IR players are excluded,
+and empty slots contribute zero. Missing future projections leave full-matchup
+projections and probabilities unavailable, with an explanation in the status
+area; current-week projections are never doubled or extrapolated. Single-week
+and native Knockout behavior is unchanged. As of December 10, 2026, league
+203836968 maps matchup 14 to weeks 14–15, but its ESPN response does not include
+week 15 player projections, so a reliable full-matchup projection is unavailable.
 
 For league **203836968/team 6** and **367176096/team 1**, the projected lineup
 optimizer maximizes the unlocked starting lineup from the current roster using
 ESPN weekly projections and legal lineup slots. Locked starters stay in place,
 locked bench players remain benched, and IR players are excluded. The displayed
-projection adjusts ESPN's live baseline by the change in unlocked starters.
+projection adjusts ESPN's live baseline by the change in unlocked starters for
+the current scoring week, preserving any completed-week carryover.
 Incomplete metadata preserves ESPN's projection. Selected starters or a fallback
 reason are logged with the `[Multisport420] Projected roster` prefix. This does
 not change your actual ESPN lineup.
@@ -153,7 +177,9 @@ are not sent to developer servers. Existing video-player scripts are unchanged.
 From `app`, run `npm test` and `npm run build`. From the repository root run
 `node --test extension/*.test.cjs`. The browser check is
 `cd app && npx playwright test tests/browser/scoreboard.spec.ts --timeout=60000`.
-It loads the real unpacked Multisport extension in isolated Chromium and serves
+The `tests/browser/full-league-scoreboard.spec.ts` fixture additionally checks
+that every actual pairing remains visible in compact and spotlight layouts.
+The extension browser check loads the real unpacked Multisport extension in isolated Chromium and serves
 deterministic ESPN fixture responses, checking the full messaging path, native
 rendering, compact layout, controls, and automatic refresh. This does not verify
 the user's live ESPN login. The app's existing remote browser suite separately

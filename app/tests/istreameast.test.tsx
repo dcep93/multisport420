@@ -139,3 +139,30 @@ it("requests missing audio state after the wrapper listener is installed, before
     expect(child).toHaveBeenLastCalledWith(message, "*");
   } finally { dom.window.close(); }
 });
+
+
+describe("keyed stage stream sources", () => {
+  const stage = (value: unknown, key = "stream-key") => {
+    const payload = typeof value === "string" ? value : JSON.stringify(value);
+    const encoded = btoa(Array.from(payload, (char, i) => String.fromCharCode(char.charCodeAt(0) ^ key.charCodeAt(i % key.length))).join(""));
+    return `<div id="stage" data-k="${btoa(key)}" data-s="${encoded}"></div>`;
+  };
+  it("decodes all keyed URLs in order, deduplicates and assigns generic labels", () => {
+    const urls = ["https://taifood-blog.asia/embed/nfl/2026-12-10/min-ne", "https://taifood-blog.asia/embed/nfl/2026-12-10/min-ne_540p", "https://strmfree.st/embed/football/minnesota-vikings-vs-new-england-patriots1080p"];
+    const result = parseStreamWatchPage(stage([...urls, urls[0]]));
+    expect(result.embedPageUrl).toBe(urls[0]);
+    expect(result.embedSources).toEqual(urls.map((url, i) => ({ url, label: `Stream ${i + 1}` })));
+  });
+  it("rejects unsafe URLs, resolves relative URLs, and keeps legacy sources and Watch navigation", () => {
+    const result = parseStreamWatchPage(stage(["javascript:alert(1)", "data:text/html,hello", "/embed/one", "https://legacy.example/player"])
+      + '<iframe id="main-player" src="https://legacy.example/player"></iframe><a href="/watch">Watch</a>', "https://provider.example/game");
+    expect(result.embedSources.map(source => source.url)).toEqual(["https://legacy.example/player", "https://provider.example/embed/one"]);
+    expect(result.watchPageUrl).toBe("https://provider.example/watch");
+  });
+  it.each([stage("not JSON"), stage({ url: "https://example.com" }), stage([42, "https://example.com"]),
+    '<div id="stage" data-k="" data-s="W10="></div>', '<div id="stage" data-k="%%%" data-s="%%%"></div>',
+    '<div id="stage" data-k="a2V5" data-s="%%%"></div>'])("ignores malformed stage data without losing legacy sources", html => {
+    const result = parseStreamWatchPage(html + '<iframe id="main-player" src="https://legacy.example/player"></iframe>');
+    expect(result.embedSources).toEqual([{ url: "https://legacy.example/player", label: "Stream 1" }]);
+  });
+});

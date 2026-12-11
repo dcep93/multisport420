@@ -26,23 +26,19 @@ function PlayerName({ player }: { player?: RosterPlayer }) {
   </span> : <>—</>;
 }
 
-export function MatchupRoster({ left, right, showPointsForBaseline = false }: { left: Team; right: Team; showPointsForBaseline?: boolean }) {
+export function MatchupRoster({ left, right }: { left: Team; right: Team }) {
   const rows = matchupRows(left.players, right.players);
   return <div className="scoreboard-matchup-roster">
     {!left.players?.length && <p className="scoreboard-detail-empty">{left.name}: roster unavailable.</p>}
     {!right.players?.length && <p className="scoreboard-detail-empty">{right.name}: roster unavailable.</p>}
-    {(rows.length > 0 || showPointsForBaseline) && <table aria-label={`${left.name} versus ${right.name} players`}>
+    {rows.length > 0 && <table aria-label={`${left.name} versus ${right.name} players`}>
       <colgroup><col className="scoreboard-matchup-score-col" /><col /><col className="scoreboard-matchup-position-col" /><col /><col className="scoreboard-matchup-score-col" /></colgroup>
       <thead><tr>
         <th scope="col" aria-label={`${left.name} score and projection`}>Score (proj)</th>
         <th scope="col" aria-label={`${left.name} player`}>Player</th><th scope="col">Position</th><th scope="col" aria-label={`${right.name} player`}>Player</th>
         <th scope="col" aria-label={`${right.name} score and projection`}>Score (proj)</th>
       </tr></thead>
-      <tbody>{showPointsForBaseline && <tr className="scoreboard-points-for-baseline">
-        <td aria-label={`${left.name} previous weeks Points For`}>{points(left.priorPointsFor ?? null)}</td>
-        <th scope="row" colSpan={3}>Previous weeks Points For</th>
-        <td aria-label={`${right.name} previous weeks Points For`}>{points(right.priorPointsFor ?? null)}</td>
-      </tr>}{rows.map((row, index) => <tr key={row.key} className={row.reserve
+      <tbody>{rows.map((row, index) => <tr key={row.key} className={row.reserve
         ? `scoreboard-bench${!rows[index - 1]?.reserve ? " scoreboard-reserve-start" : ""}` : undefined}>
         <td className={activityClass(row.left)} title={activityLabel(row.left?.activity)}><PlayerPoints player={row.left} /></td>
         <td className={activityClass(row.left)} title={activityLabel(row.left?.activity)}><PlayerName player={row.left} /></td>

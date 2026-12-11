@@ -1,3 +1,4 @@
+import { matchupPeriod } from "./matchupPeriod";
 import type { ProjectedLineup } from "./lineup";
 import type { PlayerActivity } from "./liveGames";
 
@@ -18,6 +19,7 @@ type ProTeam = { id?: number; proGamesByScoringPeriod?: Record<string, { statsOf
 type League = {
   scoringPeriodId: number;
   status?: { currentMatchupPeriod?: number };
+  settings?: { scheduleSettings?: { matchupPeriods?: Record<string, unknown> } };
   teams: { id: number; roster?: { entries?: Entry[] } }[];
   schedule: { matchupPeriodId?: number; home?: Side; away?: Side; teams?: Side[] }[];
   scoreboardDetails?: { players?: PoolEntry[]; proTeams?: ProTeam[]; warning?: string };
@@ -88,7 +90,7 @@ export function playerDetails(data: League, year: number) {
     data.teams.forEach(team => markOwned(team.roster?.entries));
     // Only current scoring-period rosters establish ownership; historical
     // schedule rosters must not hide players subsequently released.
-    data.schedule.filter(matchup => matchup.matchupPeriodId === (data.status?.currentMatchupPeriod ?? week))
+    data.schedule.filter(matchup => matchup.matchupPeriodId === matchupPeriod(data).id)
       .forEach(matchup => (matchup.teams ?? [matchup.home, matchup.away]).forEach(side => {
       if (side) markOwned(side.rosterForCurrentScoringPeriod?.entries);
     }));
