@@ -16,12 +16,19 @@ const optimize = ({ data, side }: ReturnType<typeof fixture>) => optimizeProject
 const assignments = (f: ReturnType<typeof fixture>) => optimize(f).players.map(p => [p.slotId, p.id]);
 
 describe("projected lineup optimization", () => {
-  it("scopes changes to the exact two league/team pairs", () => {
-    for (const [league, team, targeted] of [[203836968, 6, true], [367176096, 1, true], [203836968, 1, false], [367176096, 6, false], [123, 6, false]] as const) {
-      const f = fixture(); f.data.id = String(league); f.side.teamId = team;
-      expect(optimize(f) !== null).toBe(targeted);
-    }
-    expect(optimizeProjectedLineup(null, null, 2026)).toBeNull();
+  it.each([[203836968, 6], [367176096, 1], [203836968, 1], [203836968, 4], [367176096, 6], [123, 6], [123, 99]])(
+    "optimizes every team with sufficient metadata (league %i, team %i)", (league, team) => {
+      const f = fixture([player(1, 10, [0], 0), player(2, 20, [0])]);
+      f.data.id = String(league); f.side.teamId = team;
+      expect(optimize(f)).toMatchObject({ projected: 110, players: [expect.objectContaining({ id: 2 })] });
+    },
+  );
+
+  it.each([null, undefined])("returns null when either input is absent: %s", missing => {
+    const f = fixture();
+    expect(optimizeProjectedLineup(missing, f.side, 2026)).toBeNull();
+    expect(optimizeProjectedLineup(f.data, missing, 2026)).toBeNull();
+    expect(optimizeProjectedLineup(missing, missing, 2026)).toBeNull();
   });
 
   it("solves overlapping FLEX and OP assignments globally", () => {

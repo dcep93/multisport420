@@ -62,7 +62,7 @@ Players align by lineup slot; repeated slots get separate rows. Bench and IR
 players align by position and remain labeled. Unequal rosters retain every
 player with an empty opposing side. Single teams retain their full roster list.
 Completed NFL games omit player projections; a locked lineup alone
-does not indicate a completed game. The special optimized projection described
+does not indicate a completed game. The optimized projection described
 below still accounts for eligible players currently on the bench.
 Team actual scores remain ESPN's totals and do not include bench points.
 
@@ -150,8 +150,8 @@ native Knockout behavior is unchanged. As of December 10, 2026, league
 203836968 maps matchup 14 to weeks 14–15, but its ESPN response does not include
 week 15 player projections, so a reliable full-matchup projection is unavailable.
 
-For league **203836968/team 6** and **367176096/team 1**, the projected lineup
-optimizer maximizes the unlocked starting lineup from the current roster using
+For every team in every league, the projected lineup optimizer maximizes the
+unlocked starting lineup from the current roster using
 ESPN weekly projections and legal lineup slots. Locked starters stay in place,
 locked bench players remain benched, and IR players are excluded. The displayed
 projection adjusts ESPN's live baseline by the change in unlocked starters for

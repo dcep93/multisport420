@@ -231,14 +231,53 @@ describe('optimized projected-roster integration', () => {
     expect(starters.find(player => player.name === 'Drake London')).toMatchObject({ slotId: 4 });
   });
 
-  it.each([false, true])('corrects only the target and feeds the projected total into probabilities (knockout=%s)', knockout => {
+  it('uses Luther Burden III for STL Cookies forecasts while preserving ESPN scores and roster slots', () => {
+    const data: any = optimizationLeague();
+    data.teams[0] = { id: 4, name: 'STL Cookies' };
+    data.settings.rosterSettings.lineupSlotCounts = { 23: 1, 20: 5 };
+    const rows: [number, string, number, number[], number, boolean, number][] = [
+      [1, 'Ollie Gordon II', 23, [2, 23], 0, false, 0],
+      [2, 'Luther Burden III', 20, [4, 23], 12.58480975, false, 0],
+      [3, 'Kaelon Black', 20, [2, 23], 5.27276266, false, 0],
+      [4, 'Mason', 20, [2, 23], 20, true, 18],
+    ];
+    Object.assign(data.schedule[0].home, {
+      teamId: 4, totalPointsLive: 31, totalProjectedPointsLive: 100,
+      rosterForCurrentScoringPeriod: { entries: rows.map(([playerId, fullName, lineupSlotId, eligibleSlots, projection, lineupLocked, appliedStatTotal]) => ({
+        playerId, lineupSlotId, playerPoolEntry: { lineupLocked, appliedStatTotal,
+          player: { fullName, eligibleSlots, stats: [
+            { seasonId: 2026, scoringPeriodId: 1, statSourceId: 1, statSplitTypeId: 1, appliedTotal: projection },
+          ] } },
+      })) },
+    });
+    const before = structuredClone(data);
+    const snapshot = parseScoreboard(data, 2026, 1000);
+    const [team, opponent] = snapshot.matchups[0];
+    expect(team.projectedLineup).toMatchObject({
+      projected: 100 + 12.58480975,
+      players: [expect.objectContaining({ name: 'Luther Burden III', slotId: 23, locked: false })],
+      emptySlots: [],
+    });
+    expect(team.projectedLineup?.warning).toBeUndefined();
+    expect(team.projected).toBeCloseTo(100 + 12.58480975, 8);
+    expect(team.score).toBe(31);
+    expect(team.players?.map(player => [player.name, player.slotId, player.score])).toEqual(
+      rows.map(([, name, slot, , , , actual]) => [name, slot, actual]),
+    );
+    expect(headToHead(snapshot)[0].probability).toBeCloseTo(headToHeadProbability(team as any, opponent as any), 8);
+    expect(data).toEqual(before);
+  });
+
+  it.each([false, true])('feeds optimized projections into probabilities and preserves opponents with missing metadata (knockout=%s)', knockout => {
     const data = optimizationLeague(knockout);
     const snapshot = parseScoreboard(data, 2026, 1000);
     const [target, opponent] = snapshot.matchups[0];
     expect(target.score).toBe(4);
     expect(target.projected).toBe(24);
     expect(target.projectedLineup?.players.map(player => player.name).sort()).toEqual(['Player 101', 'Player 103']);
-    expect(opponent).toEqual({ id: 2, name: 'Opponent', score: 0, projected: 25 });
+    expect(opponent).toEqual({ id: 2, name: 'Opponent', score: 0, projected: 25,
+      projectedLineup: { projected: 25, players: [], emptySlots: [], warning: 'Missing current roster entries.' },
+    });
     if (knockout) {
       const targetRisk = guillotine(snapshot).teams.find(row => row.team.id === 1)!.probability;
       expect(targetRisk).toBeCloseTo(probNormalMinAll([24, 25], [guillotineSigma(4, 24), guillotineSigma(0, 25)])[0], 8);
@@ -281,7 +320,7 @@ describe('optimized projected-roster integration', () => {
     expect(warn).toHaveBeenCalledWith('[Multisport420] Projected roster unchanged', expect.objectContaining({ teamId: 6, reason: expect.any(String) }));
   });
 
-  it('does not log selected players for untargeted leagues or failed fetches', async () => {
+  it('does not log selected players when metadata is missing or fetches fail', async () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     const controller = createScoreboardController({}, vi.fn().mockResolvedValueOnce(response())
       .mockResolvedValueOnce({ error: 'Fetch failed', fetched: 1 }));
