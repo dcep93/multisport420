@@ -1,3 +1,10 @@
+@font-face {
+  font-family: "Multisport Brand";
+  src: local("Comic Sans MS"), local("ComicSansMS"), local("Comic Sans"),
+    url("/fonts/comic-relief-latin-400-normal.woff2") format("woff2");
+  font-display: swap;
+}
+
 :root {
   --ww-bg-top: #1a1411;
   --ww-bg-bottom: #0c0907;
@@ -89,13 +96,17 @@ html:has(.multisport-shell)::-webkit-scrollbar,
   position: relative;
 }
 
+.menu-title,
+.remote-brand {
+  font-family: "Multisport Brand", sans-serif;
+}
+
 .menu-title {
   margin: 0;
   padding: 22px 24px;
   border-radius: 22px;
   background: var(--ww-panel-strong);
   color: var(--ww-title-pink);
-  font-family: "Comic Sans MS", "Comic Sans", cursive;
   font-size: clamp(2.2rem, 3vw, 3rem);
   font-weight: 400;
   line-height: 0.95;

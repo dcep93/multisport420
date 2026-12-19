@@ -1,19 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <g transform="translate(32 43) scale(1.15 1.25)">
-    <text
-      x="0"
-      y="0"
-      fill="#ff7bc3"
-      font-family="'Comic Sans MS', 'Comic Sans', cursive"
-      font-size="60"
-      font-weight="400"
-      stroke="#000"
-      stroke-width="3"
-      paint-order="stroke fill"
-      text-anchor="middle"
-      dominant-baseline="middle"
-    >
-      m
-    </text>
-  </g>
+  <!-- Comic Relief Regular, outlined so the icon works without installed fonts. -->
+  <path
+    fill="#ff7bc3"
+    stroke="#000"
+    stroke-width="3.5"
+    paint-order="stroke fill"
+    d="M12.3 11Q9.2 11 9.1 14.4L8.3 48.3Q8.2 52.2 11.3 52.3Q14.8 52.4 14.9 48.4L15.5 28.1Q17.3 20.5 23.2 20.7Q28.4 20.9 28.2 31.3L27.9 48.1Q27.8 52.5 31.3 52.2Q34.5 51.9 34.6 47.5L35 29.1Q35 27 35.1 26.9Q37.3 20.6 43.6 20.8Q48.9 21 48.8 31.8L48.6 48.7Q48.5 53.1 52.2 52.7Q55.4 52.4 55.5 48L55.7 29.8Q56 13.2 43.1 13.1Q36.1 13.1 32.7 18.5Q30.2 13 23.1 13.1Q18.7 13.2 15.7 16.1L15.8 14.6Q15.8 11 12.3 11Z"
+  />
 </svg>
