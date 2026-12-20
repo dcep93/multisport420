@@ -19,6 +19,15 @@ After updating an existing unpacked installation, click **Reload** on the
 extension card and refresh the viewing page. Deploying the website does not
 update your locally installed extension. The phone remote needs no extension.
 
+## Streamer.st players (0.3.13)
+
+Version **0.3.13** extends autoplay, spotlight audio, and popup blocking to
+`https://streamer.st/embed/*` for Stream 1 and Stream 2. The controls run only
+inside Multisport420 or localhost. Standalone player pages are unaffected.
+
+Reload an unpacked extension and refresh the viewing page to activate the update.
+Web Store installations need the published extension update.
+
 ## Autoplay recovery (0.3.12)
 
 Version **0.3.12** retries interrupted startup and media reloads on supported
