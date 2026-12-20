@@ -144,7 +144,6 @@ export function renderIstreameastPlayerDocument(iframeParams: IframeParams): Rea
             data-stream-url={source.url}
             aria-pressed={source.url === iframeParams._2_embedPageUrl}
           >{source.label}</button>)}
-          <span>If video buffers, try another stream.</span>
         </nav>}
         <iframe
           id="multisport-player-frame"
