@@ -3,12 +3,36 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { checkStreamProviderAccess, StreamProviderBlockedError } from "../src/app_x/lib/streamProviderAccess";
 import { fetchIstreameastHtml, fetchIstreameastPageText } from "../src/app_x/hosts/istreameast/proxy";
+import { istreameastHost } from "../src/app_x/hosts/istreameast";
 import Menu from "../src/app_x/components/Menu";
 
-const provider = "https://streameasto.cx/";
+const provider = "https://streameastol.cx/";
 const warning = '<title>Suspected Malware | Cloudflare</title><div id="cf-wrapper"><h2>Suspected Malware</h2></div>';
 const challenge = '<title>Just a moment...</title><form id="challenge-form"></form>';
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+it("loads the player schedule and resolves its direct RedZone link", async () => {
+  const requests: string[] = [];
+  vi.stubGlobal("indexedDB", undefined);
+  vi.stubGlobal("fetch", async (endpoint: string, init: RequestInit) => {
+    if (endpoint.startsWith("https://site.api.espn.com/")) return Response.json({ events: [] });
+    const { url } = JSON.parse(String(init.body));
+    requests.push(url);
+    if (url === provider) return new Response(`
+      <ul class="list" id="list"><li class="row is-live" data-c="nfl">
+        <a class="row-link" href="/watch/nfl-redzone"></a>
+        <span class="title"><span class="name">NFL Redzone</span></span>
+      </li></ul>`);
+    if (url.startsWith(provider + "watch/nfl-redzone?")) return new Response('<iframe id="main-player" src="/embed/game"></iframe>');
+    throw new Error(`Unexpected provider request: ${url}`);
+  });
+
+  const [game] = await istreameastHost.getStreams();
+  expect(game).toMatchObject({ title: "NFL Redzone", category: "NFL" });
+  const player = await istreameastHost.getIframeParams(game);
+  expect(requests).toEqual([provider, game.raw_url]);
+  expect(player._2_embedPageUrl).toBe(provider + "embed/game");
+});
 
 describe("Cloudflare handoff", () => {
   it.each([warning, challenge, '<title>Attention Required! | Cloudflare</title><div id="cf-wrapper"></div>'])(

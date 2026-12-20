@@ -11,21 +11,20 @@ export function parseStreamsFromHtml(
   const document = new DOMParser().parseFromString(streamListHtml, "text/html");
   const seenRawUrls = new Set<string>();
 
-  const cards = Array.from(document.querySelectorAll(".stream-grid .stream-card, .events-list .event-card"));
-  if (!cards.length && !document.querySelector(".stream-grid, .events-list")) {
+  const cards = Array.from(document.querySelectorAll("ul#list .row, .stream-grid .stream-card, .events-list .event-card"));
+  if (!cards.length && !document.querySelector("ul#list, .stream-grid, .events-list")) {
     throw new Error("The stream source returned an unrecognized page. Please retry shortly.");
   }
   return cards
     .map((eventCard) => {
-      const leagueElement = eventCard.querySelector(".card-cat, .event-league");
-      const titleElement = eventCard.querySelector(".card-title, .event-title");
+      const league = eventCard.getAttribute("data-c") ?? eventCard.querySelector(".card-cat, .event-league")?.textContent;
+      const titleElement = eventCard.querySelector(".title .name, .card-title, .event-title");
 
-      if (!leagueElement || !titleElement) {
+      if (!league || !titleElement) {
         return null;
       }
 
-      const strippedLeague = leagueElement.textContent?.trim() ?? "";
-      const resolvedCategory = resolveCategory(strippedLeague, supportedLeagueCategories);
+      const resolvedCategory = resolveCategory(league.trim(), supportedLeagueCategories);
       if (!resolvedCategory) {
         return null;
       }
@@ -138,11 +137,12 @@ function hasLeagueMatch(leagueLabel: string, category: StreamCategory) {
 function getRawUrl(eventCard: Element) {
   const onclick = eventCard.getAttribute("onclick") ?? "";
   const match = onclick.match(/window\.location\.href='([^']+)'/);
-  return resolveUrl(eventCard.querySelector("a.card-link[href]")?.getAttribute("href") ?? match?.[1]?.trim() ?? "", ISTREAMEAST_URL);
+  const link = eventCard.querySelector("a.row-link[href], a.card-link[href]");
+  return resolveUrl(link?.getAttribute("href") ?? match?.[1]?.trim() ?? "", ISTREAMEAST_URL);
 }
 
 function hasRelevantStatus(eventCard: Element) {
-  if (eventCard.getAttribute("data-live") === "1") return true;
+  if (eventCard.classList.contains("is-live") || eventCard.getAttribute("data-live") === "1") return true;
   const startTs = getEventStartTimeMs(eventCard);
   if (startTs === null) {
     return false;
@@ -165,7 +165,7 @@ function hasRelevantStatus(eventCard: Element) {
 }
 
 function getEventStartTimeMs(eventCard: Element) {
-  const startTs = parseInt(eventCard.getAttribute("data-starts") ?? eventCard.getAttribute("data-start-ts") ?? "", 10);
+  const startTs = parseInt(eventCard.getAttribute("data-t") ?? eventCard.getAttribute("data-starts") ?? eventCard.getAttribute("data-start-ts") ?? "", 10);
   if (!Number.isFinite(startTs)) {
     return null;
   }

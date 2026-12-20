@@ -11,6 +11,21 @@ const list = (html: string) => `<div class="stream-grid">${html}</div>`;
 const encode = (text: string) => btoa(Array.from(text, c => String.fromCharCode(c.charCodeAt(0) ^ 0x4f)).join(""));
 
 describe("StreamEast source compatibility", () => {
+  it("uses player schedule timestamps, categories and titles without countdown text", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-20T17:30:00Z"));
+    const row = (start: number) => `<li class="row" data-c="soccer" data-t="${start}">
+      <a class="row-link" href="/watch/game-${start}"></a><span class="tag">EPL</span>
+      <span class="title"><span class="name">Arsenal vs Manchester United</span><time>13:00 EST</time></span>
+    </li>`;
+    const html = `<ul id="list" class="list">${row(1797789600)}${row(1797793200)}</ul>`;
+    expect(parseStreamsFromHtml(html, [], ["SOCCER"])).toMatchObject([{
+      title: "Manchester United @ Arsenal", category: "SOCCER",
+      raw_url: "https://streameastol.cx/watch/game-1797789600",
+    }]);
+    expect(parseStreamsFromHtml(html, [], ["NFL"])).toEqual([]);
+  });
+
   it("reads the current Packers listing, deduplicates it, and retains it beyond the old three-hour cutoff", () => {
     vi.useFakeTimers(); vi.setSystemTime(new Date("2026-09-25T03:45:00Z"));
     const streams = parseStreamsFromHtml(list(card + card), [], ["NFL"]);

@@ -32,6 +32,7 @@ export async function fetchTextThroughProxy(request: ProxyFetchTextArgs) {
 
   const response = await fetch(PROXY_URL, {
     method: "POST",
+    signal: AbortSignal.timeout(15_000),
     headers: {
       "Content-Type": "application/json",
     },
